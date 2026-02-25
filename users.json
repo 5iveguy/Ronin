@@ -1,0 +1,11 @@
+{
+  "admin": {
+    "role": "ADMIN"
+  },
+  "analyst": {
+    "role": "ANALYST"
+  },
+  "viewer": {
+    "role": "VIEWER"
+  }
+}

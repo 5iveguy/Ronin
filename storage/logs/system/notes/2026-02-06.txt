@@ -1,0 +1,18 @@
+Session: Tor research
+System: Chromebook (penguin)
+Tor status: running
+Ports: 9050, 9051 listening
+
+Observations:
+- Tor restarted cleanly
+- No unexpected outbound connections
+
+Questions:
+- Should I rotate circuits before long OSINT sessions?
+
+Follow-ups:
+- Review tor_session.log for warnings
+
+Baseline check.
+Tor healthy; ports 9050/9051 local-only.
+No warnings or restarts.

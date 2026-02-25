@@ -1,0 +1,7 @@
+[
+  {
+    "event_type": "login_fail",
+    "reason": "Auth noise during tuning"
+  }
+]
+]

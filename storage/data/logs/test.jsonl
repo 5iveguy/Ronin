@@ -1,0 +1,8 @@
+{"source":"auth","event_type":"login_fail","user":"alice","ip":"10.0.0.5"}
+{"source":"network","event_type":"port_scan","ip":"8.8.8.8"}
+{"source":"auth","event_type":"login_fail","user":"alice","ip":"10.0.0.5"}
+{"source":"network","event_type":"port_scan","ip":"10.0.0.9"}
+{"source":"auth","event_type":"login_fail","user":"alice","ip":"10.0.0.5"}
+{"source":"network","event_type":"port_scan","ip":"8.8.8.8"}
+{"source":"auth","event_type":"login_fail","user":"alice","ip":"10.0.0.5"}
+{"source":"network","event_type":"port_scan","ip":"8.8.8.8"}

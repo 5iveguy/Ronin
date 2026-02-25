@@ -1,0 +1,404 @@
+[
+    {
+        "timestamp": "2026-02-15T23:13:30.505231",
+        "file_path": "manual_test.txt",
+        "hash": "abc123",
+        "hash_match": true,
+        "exists": true,
+        "trust_score": 40,
+        "trust_level": "LOW",
+        "risk_flags": [
+            "manual_test"
+        ]
+    },
+    {
+        "alert_id": "20260217T075901Z",
+        "timestamp": "2026-02-17T07:59:01.555931",
+        "file_path": "/home/admin/Downloads/somefile.txt",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260217T080102Z",
+        "timestamp": "2026-02-17T08:01:02.663455",
+        "file_path": "/home/admin/ronin/test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260217T081159Z",
+        "timestamp": "2026-02-17T08:11:59.256980",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260217T081634Z",
+        "timestamp": "2026-02-17T08:16:34.922603",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260217T081906Z",
+        "timestamp": "2026-02-17T08:19:06.141862",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T035200Z",
+        "timestamp": "2026-02-18T03:52:00.469224",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T040014Z",
+        "timestamp": "2026-02-18T04:00:14.543505",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T040020Z",
+        "timestamp": "2026-02-18T04:00:20.912703",
+        "file_path": "fake.txt",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260218T040109Z",
+        "timestamp": "2026-02-18T04:01:09.980268",
+        "file_path": "fake.txt",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260218T040454Z",
+        "timestamp": "2026-02-18T04:04:54.695390",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T040454Z",
+        "timestamp": "2026-02-18T04:04:54.698593",
+        "file_path": "fake.txt",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260218T041458Z",
+        "timestamp": "2026-02-18T04:14:58.195476",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T042024Z",
+        "timestamp": "2026-02-18T04:20:24.350791",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T042220Z",
+        "timestamp": "2026-02-18T04:22:20.131928",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T042907Z",
+        "timestamp": "2026-02-18T04:29:07.655350",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T043104Z",
+        "timestamp": "2026-02-18T04:31:04.986005",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T052552Z",
+        "timestamp": "2026-02-18T05:25:52.413411",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T053444Z",
+        "timestamp": "2026-02-18T05:34:44.434289",
+        "file_path": "test.txt",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260218T053809Z",
+        "timestamp": "2026-02-18T05:38:09.248139",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T122621Z",
+        "timestamp": "2026-02-18T12:26:21.346109",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T123109Z",
+        "timestamp": "2026-02-18T12:31:09.336858",
+        "file_path": "fakeniggaalert",
+        "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T123143Z",
+        "timestamp": "2026-02-18T12:31:43.852105",
+        "file_path": "fakeniggafile",
+        "hash": "271eae09a56be6f222e4fcac5604bf9ef9d5c7886396fc978f1bdc9aed3a7d46",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T123153Z",
+        "timestamp": "2026-02-18T12:31:53.727573",
+        "file_path": "ihatenigaas",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260218T123318Z",
+        "timestamp": "2026-02-18T12:33:18.434705",
+        "file_path": "ihateniggas",
+        "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260218T123342Z",
+        "timestamp": "2026-02-18T12:33:42.886485",
+        "file_path": "test.txt",
+        "hash": "a1fff0ffefb9eace7230c24e50731f0a91c62f9cefdfe77121c2f607125dffae",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T010243Z",
+        "timestamp": "2026-02-19T01:02:43.472798",
+        "file_path": "/etc/hosts",
+        "hash": "284eb6ecf197d3cc46e02252b30445526ff86cad3c9c9b119f97da7ad883f132",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T012105Z",
+        "timestamp": "2026-02-19T01:21:05.472014",
+        "file_path": "/etc/hosts",
+        "hash": "284eb6ecf197d3cc46e02252b30445526ff86cad3c9c9b119f97da7ad883f132",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T013628Z",
+        "timestamp": "2026-02-19T01:36:28.765865",
+        "file_path": "/etc/hosts",
+        "hash": "284eb6ecf197d3cc46e02252b30445526ff86cad3c9c9b119f97da7ad883f132",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T013738Z",
+        "timestamp": "2026-02-19T01:37:38.700632",
+        "file_path": "testfile.txt",
+        "hash": "f2ca1bb6c7e907d06dafe4687e579fce76b37e4e93b7605022da52e6ccc26fd2",
+        "hash_match": null,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T013750Z",
+        "timestamp": "2026-02-19T01:37:50.488442",
+        "file_path": "testfile.txt",
+        "hash": "e72d887e159a04629ec2f1dd331515656aa31858f7b14c718499789d25931cad",
+        "hash_match": false,
+        "exists": true,
+        "trust_score": 50,
+        "trust_level": "MEDIUM",
+        "risk_flags": [
+            "Baseline hash mismatch"
+        ]
+    },
+    {
+        "alert_id": "20260219T013942Z",
+        "timestamp": "2026-02-19T01:39:42.818978",
+        "file_path": "testfile.txt",
+        "hash": "e72d887e159a04629ec2f1dd331515656aa31858f7b14c718499789d25931cad",
+        "hash_match": true,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T195431Z",
+        "timestamp": "2026-02-19T19:54:31.533127",
+        "file_path": "testfile",
+        "hash": null,
+        "hash_match": null,
+        "exists": false,
+        "trust_score": 0,
+        "trust_level": "CRITICAL",
+        "risk_flags": [
+            "File does not exist"
+        ]
+    },
+    {
+        "alert_id": "20260219T195451Z",
+        "timestamp": "2026-02-19T19:54:51.631100",
+        "file_path": "ihateniggas",
+        "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "hash_match": true,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    },
+    {
+        "alert_id": "20260219T195530Z",
+        "timestamp": "2026-02-19T19:55:30.256396",
+        "file_path": "testfile.txt",
+        "hash": "e72d887e159a04629ec2f1dd331515656aa31858f7b14c718499789d25931cad",
+        "hash_match": true,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    }
+]

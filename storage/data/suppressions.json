@@ -1,0 +1,20 @@
+[
+  {
+    "event_type": "login_fail",
+    "reason": "Auth noise during tuning"
+  },
+  {
+    "ip": "127.0.0.1",
+    "reason": "Local test traffic",
+    "expires": "2026-02-01"
+  },
+  {
+    "user": "backup_bot",
+    "reason": "Expected automated activity"
+  },
+  {
+    "source": "healthcheck",
+    "reason": "System heartbeat"
+  }
+]
+

@@ -1,0 +1,13 @@
+[
+    {
+        "alert_id": "20260222T060912Z",
+        "timestamp": "2026-02-22T06:09:12.744935",
+        "file_path": "testfile.txt",
+        "hash": "e72d887e159a04629ec2f1dd331515656aa31858f7b14c718499789d25931cad",
+        "hash_match": true,
+        "exists": true,
+        "trust_score": 100,
+        "trust_level": "HIGH",
+        "risk_flags": []
+    }
+]

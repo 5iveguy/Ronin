@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+from typing import List, Optional
+
+import requests
+
+CACHE_DIR = os.path.expanduser("~/.ronin/cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+# -----------------------------
+# Configuration
+# -----------------------------
+
+DEFAULT_MIRRORS = [
+    "https://dist.torproject.org/torbrowser",
+    "https://archive.torproject.org/torbrowser",
+]
+
+TOR_BROWSER_BASE = "https://dist.torproject.org/torbrowser"
+
+# Trust levels
+TRUST_NONE = "none"
+TRUST_HASH = "hash"
+TRUST_AUTO = "auto"
+TRUST_SIGNED = "signed"
+
+# Tor Browser signing key fingerprint (pin this)
+TOR_SIGNING_FINGERPRINT = "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290"
+
+
+# -----------------------------
+# Helpers
+# -----------------------------
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_asc_signature(file_path: str, asc_path: str):
+    proc = subprocess.run(
+        ["gpg", "--verify", asc_path, file_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+    if proc.returncode != 0:
+        return False, proc.stderr.strip()
+
+    if TOR_SIGNING_FINGERPRINT not in proc.stderr:
+        return False, "Signature valid but wrong signing key"
+
+    return True, "Signature valid and trusted"
+
+REPORT_DIR = os.path.expanduser("~/.ronin/reports")
+os.makedirs(REPORT_DIR, exist_ok=True)
+
+
+def write_report(result):
+    ts = result["timestamp"].replace(":", "").replace("Z", "")
+    name = f"{result['filename']}.{ts}.json"
+    path = os.path.join(REPORT_DIR, name)
+
+    with open(path, "w") as f:
+        json.dump(result, f, indent=2)
+
+    return path
+
+
+def sign_report(path):
+    proc = subprocess.run(
+        ["gpg", "--detach-sign", "--armor", path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    return proc.returncode == 0
+
+# -----------------------------
+# Core logic
+# -----------------------------
+def resolve_trust_level(trust_level, expected_sha256):
+    if trust_level != TRUST_AUTO:
+        return trust_level
+
+    if expected_sha256:
+        return TRUST_HASH
+
+    # default: try signed if possible (ASC existence checked later)
+    return TRUST_SIGNED
+        trust_level = resolve_trust_level(trust_level, expected_sha256)
+        cache_file, cache_meta = cache_paths(filename, expected_sha256)
+
+if os.path.exists(cache_file) and os.path.exists(cache_meta):
+    with open(cache_meta) as f:
+        meta = json.load(f)
+
+        meta["cached"] = True
+    meta["timestamp"] = datetime.datetime.utcnow().isoformat() + "Z"
+def write_cache_meta(...):
+    
+
+
+
+    return meta   
+
+
+def check_file(...):
+    trust_level = resolve_trust_level(trust_level, expected_sha256)
+    filename: str,
+    mirrors: List[str],
+    session: requests.Session,
+    trust_level: str = TRUST_NONE,
+    expected_sha256: Optional[str] = None,
+):
+    result = {
+        "filename": filename,
+        "found": False,
+        "errors": [],
+    }
+
+    # (mirror checking logic goes here)
+
+    if result["found"] and not result["errors"]:
+        report_path = write_report(result)
+        result["report"] = report_path
+
+        signed = sign_report(report_path)
+        result["report_signed"] = signed
+
+    return result
+
+
+if result["found"] and not result["errors"]:
+    cache_file, cache_meta = cache_paths(filename, expected_sha256)
+
+    try:
+        os.replace(file_path, cache_file)
+        with open(cache_meta, "w") as f:
+            json.dump(result, f, indent=2)
+    except Exception as e:
+        result["errors"].append(f"Cache write failed: {e}")
+ 
+# -----------------------------
+# Initialize result (NO indent)
+# -----------------------------
+result = {
+    "filename": filename,
+    "found": False,
+    "mirror": None,
+    "url": None,
+    "checked": [],
+    "sha256_verified": None,
+    "signature_verified": None,
+    "errors": [],
+    "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+}
+
+# -----------------------------
+# Cache write (inside try/except)
+# -----------------------------
+try:
+    with open(cache_meta, "w") as f:
+        json.dump(result, f, indent=2)
+except Exception as e:
+    result["errors"].append(f"Cache write failed: {e}")
+
+ -----------------------------
+# Download + verification
+# -----------------------------
+with tempfile.TemporaryDirectory() as tmpdir:
+    file_path = os.path.join(tmpdir, filename)
+    asc_path = file_path + ".asc"
+
+for mirror in mirrors:
+    url = f"{mirror}/{filename}"
+    result["checked"].append(url)
+
+    try:
+        head = session.head(url, timeout=15, allow_redirects=True)
+    except Exception as e:
+        result["errors"].append(str(e))
+        continue
+
+    if head.status_code != 200:
+        continue
+
+    # Found file
+    result["found"] = True
+    result["mirror"] = mirror
+    result["url"] = url
+
+    # Download file
+    try:
+        with session.get(url, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(file_path, "wb") as f:
+                for chunk in r.iter_content(8192):
+                    f.write(chunk)
+    except Exception as e:
+        result["errors"].append(f"Download failed: {e}")
+        continue
+
+def cache_key(filename, sha256):
+    return f"{filename}.{sha256}" if sha256 else filename
+
+
+
+def cache_paths(key):
+    return (
+        os.path.join(CACHE_DIR, key),
+        os.path.join(CACHE_DIR, key + ".json"),
+    )
+
+
+def check_file(...):
+    ...
+    # -----------------------------
+    # SHA256 verification
+    # -----------------------------
+    if trust_level in (TRUST_HASH, TRUST_SIGNED):
+        actual = sha256_file(file_path)
+        if expected_sha256:
+            result["sha256_verified"] = (
+                actual.lower() == expected_sha256.lower()
+            )
+            if not result["sha256_verified"]:
+                result["errors"].append("SHA256 mismatch")
+        else:
+            result["sha256_verified"] = False
+            result["errors"].append("No SHA256 provided")
+
+        break  # same indent level as the for-loop body
+
+
+
+# -----------------------------
+# Trust pipeline (used by CLI)
+# -----------------------------
+
+def run_trust_pipeline(
+    filename: str,
+    session: requests.Session,
+    trust_level: str = TRUST_NONE,
+    sha256: Optional[str] = None,
+    json_out: bool = False,
+):
+    result = check_file(
+        filename=filename,
+        mirrors=DEFAULT_MIRRORS,
+        session=session,
+        trust_level=trust_level,
+        expected_sha256=sha256,
+    )
+
+    if json_out:
+        print(json.dumps(result, indent=2))
+    else:
+        print(result)
+
+    return result
+
+
+# -----------------------------
+# Version discovery
+# -----------------------------
+
+def list_versions(session: requests.Session):
+    r = session.get(TOR_BROWSER_BASE + "/", timeout=30)
+    r.raise_for_status()
+
+    versions = sorted(
+        set(m[0] for m in re.findall(r'href="(\d+\.\d+(?:\.\d+)?)/"', r.text))
+    )
+
+    return {
+        "architecture": "aarch64",
+        "versions": versions,
+        "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+    }

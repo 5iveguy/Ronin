@@ -1,0 +1,10 @@
+{
+  "trust_thresholds": {
+    "quarantine": 40,
+    "medium": 70,
+    "high": 80
+  },
+  "quarantine_directory": "storage/quarantine",
+  "webhook_url": null
+}
+

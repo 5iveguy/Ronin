@@ -1,0 +1,7 @@
+{
+  "mode": "shadow",
+  "strict_verification": true,
+  "require_secondary_auth": false,
+  "log_level": "INFO"
+}
+

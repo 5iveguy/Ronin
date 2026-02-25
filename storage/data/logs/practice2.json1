@@ -1,0 +1,3 @@
+{"source":"auth","event_type":"login_fail","user":"bob","ip":"10.0.0.8"}
+{"source":"test","event_type":"forced_alert","ip":"127.0.0.1"}
+{"source":"network","event_type":"port_scan","ip":"10.0.0.9"}
