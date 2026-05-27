@@ -1,0 +1,426 @@
+"""
+ronin_runtime.py — Alfred wrapper for Ronin runtime operations.
+Read-only. Uses subprocess for scan, direct SQLite for timeline/incidents.
+Never imports Ronin Python modules at import time.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+_RONIN_ROOT     = Path("/home/admin/ronin")
+_RONIN_DB       = _RONIN_ROOT / "db" / "ronin_history.db"
+_RONIN_BASELINE = _RONIN_ROOT / "security" / "ronin_baseline.json"
+_RONIN_CLI      = Path("/usr/local/bin/ronin")
+_RONIN_LOG      = _RONIN_ROOT / "logs" / "api.log"
+_RONIN_LOG_ALT  = _RONIN_ROOT / "ronin.log"
+_AGENTS_YAML    = Path(__file__).resolve().parents[2] / "data" / "config" / "agents.yaml"
+
+
+def _svc_status(name: str) -> str:
+    try:
+        r = subprocess.run(
+            ["systemctl", "is-active", name],
+            capture_output=True, text=True, timeout=3,
+        )
+        return r.stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _db() -> sqlite3.Connection | None:
+    if not _RONIN_DB.exists():
+        return None
+    try:
+        conn = sqlite3.connect(str(_RONIN_DB))
+        conn.row_factory = sqlite3.Row
+        return conn
+    except Exception:
+        return None
+
+
+def _parse_attrs(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw)
+    except Exception:
+        return {}
+
+
+def _load_agent_paths() -> dict[str, str]:
+    """Load {agent_name: path} from agents.yaml. Returns {} on any error."""
+    if not _AGENTS_YAML.exists():
+        return {}
+    try:
+        import yaml
+        with open(_AGENTS_YAML) as f:
+            data = yaml.safe_load(f)
+        agents = data.get("agents", {}) if isinstance(data, dict) else {}
+        return {
+            name: str(cfg["path"])
+            for name, cfg in agents.items()
+            if isinstance(cfg, dict) and cfg.get("path")
+        }
+    except Exception:
+        return {}
+
+
+def _resolve_scan_target(raw: str, agents: dict[str, str]) -> tuple[str, str | None]:
+    """Resolve agent alias or raw path. Returns (resolved_path, alias_name|None)."""
+    if raw in agents:
+        return os.path.expanduser(agents[raw]), raw
+    return os.path.expanduser(raw), None
+
+
+# ── ronin-health ──────────────────────────────────────────────────────────────
+
+def cmd_ronin_health() -> None:
+    print("\n=== Ronin Health ===\n")
+    root_ok = _RONIN_ROOT.exists()
+    cli_ok  = _RONIN_CLI.exists()
+    db_ok   = _RONIN_DB.exists()
+    base_ok = _RONIN_BASELINE.exists()
+
+    print(f"  {'✓' if root_ok else '✗'} Root      : {_RONIN_ROOT}")
+    print(f"  {'✓' if cli_ok  else '✗'} CLI       : {_RONIN_CLI}")
+    print(f"  {'✓' if db_ok   else '✗'} DB        : {_RONIN_DB}")
+    print(f"  {'✓' if base_ok else '✗'} Baseline  : {_RONIN_BASELINE}")
+
+    if base_ok:
+        try:
+            with open(_RONIN_BASELINE) as f:
+                data = json.load(f)
+            print(f"    Baseline entries : {len(data)}")
+        except Exception as e:
+            print(f"    Baseline read error: {e}")
+
+    print()
+    for svc, label in [("ronin.service", "monitor"), ("ronin-web.service", "web")]:
+        status = _svc_status(svc)
+        icon = "✓" if status == "active" else ("✗" if status == "inactive" else "?")
+        print(f"  {icon} {svc:<26} [{label}]: {status}")
+
+    if db_ok:
+        conn = _db()
+        if conn:
+            try:
+                c = conn.cursor()
+                c.execute("SELECT COUNT(*) FROM incidents")
+                inc_count = c.fetchone()[0]
+                c.execute("SELECT COUNT(*) FROM events")
+                ev_count = c.fetchone()[0]
+                print(f"\n  DB incidents : {inc_count}")
+                print(f"  DB events    : {ev_count}")
+            except Exception as e:
+                print(f"\n  DB query error: {e}")
+            finally:
+                conn.close()
+    print()
+
+
+# ── ronin-services ────────────────────────────────────────────────────────────
+
+def cmd_ronin_services() -> None:
+    print("\n=== Ronin Services ===\n")
+    for svc, label, port in [
+        ("ronin.service",     "monitor", "5002"),
+        ("ronin-web.service", "web",     "5003"),
+    ]:
+        status = _svc_status(svc)
+        icon = "✓" if status == "active" else ("✗" if status == "inactive" else "?")
+        print(f"  {icon} {svc:<26} [{label:7}]  port={port}  {status}")
+    print()
+
+
+# ── ronin-scan ────────────────────────────────────────────────────────────────
+
+def _scan_all_agents(agents: dict[str, str]) -> None:
+    if not agents:
+        print(
+            "  Error: no agents configured"
+            " (agents.yaml missing, empty, or pyyaml not installed)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Deduplicate: first name seen wins for each resolved path
+    seen: dict[str, str] = {}  # resolved_path → agent_name
+    for name, raw_path in agents.items():
+        resolved = os.path.expanduser(raw_path)
+        if resolved not in seen:
+            seen[resolved] = name
+
+    targets = [(name, path) for path, name in seen.items()]
+    total   = len(targets)
+
+    print(f"\n=== Ronin Scan — All Agents ({total} target{'s' if total != 1 else ''}) ===\n")
+    for name, path in targets:
+        marker = "✓" if os.path.exists(path) else "✗"
+        print(f"  {marker} {name:<10}  {path}")
+    print()
+
+    ok:      list[str]             = []
+    flagged: list[tuple[str, int]] = []  # (name, exit_code)
+    skipped: list[tuple[str, str]] = []  # (name, reason)
+
+    for i, (name, path) in enumerate(targets, 1):
+        sep = "─" * 60
+        print(sep)
+        print(f"  [{i}/{total}] {name} → {path}")
+        print(sep)
+
+        if not os.path.exists(path):
+            print(f"  ✗ Skipped: path not found\n")
+            skipped.append((name, "path not found"))
+            continue
+
+        try:
+            result = subprocess.run([str(_RONIN_CLI), "scan", path], timeout=120)
+            if result.returncode == 0:
+                ok.append(name)
+            else:
+                flagged.append((name, result.returncode))
+        except subprocess.TimeoutExpired:
+            print(f"\n  ✗ Timed out after 120s.")
+            skipped.append((name, "timed out"))
+        except FileNotFoundError:
+            print(f"\n  ✗ Ronin CLI not executable: {_RONIN_CLI}")
+            skipped.append((name, "CLI error"))
+            break  # No point continuing if CLI itself is gone
+
+    print("\n" + "═" * 60)
+    print("=== Scan Summary ===\n")
+    if ok:
+        print(f"  ✓ {len(ok):2} clean    :  {', '.join(ok)}")
+    if flagged:
+        flagged_strs = ", ".join(f"{n} (exit {c})" for n, c in flagged)
+        print(f"  ⚠ {len(flagged):2} flagged  :  {flagged_strs}")
+    if skipped:
+        for name, reason in skipped:
+            print(f"  ✗     skipped  :  {name} — {reason}")
+    print()
+
+    sys.exit(1 if (flagged or skipped) else 0)
+
+
+def cmd_ronin_scan(target: str | None = None, all_agents: bool = False) -> None:
+    if not _RONIN_CLI.exists():
+        print(f"Error: Ronin CLI not found at {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+
+    if all_agents:
+        agents = _load_agent_paths()
+        _scan_all_agents(agents)
+        return
+
+    if not target:
+        print(
+            "Error: specify a path, agent name (e.g. alfred, maya), or use --all-agents",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    agents = _load_agent_paths()
+    resolved, alias = _resolve_scan_target(target, agents)
+
+    if not os.path.exists(resolved):
+        if alias:
+            print(f"Error: path not found for agent '{alias}': {resolved}", file=sys.stderr)
+        else:
+            print(f"Error: path not found: {resolved}", file=sys.stderr)
+        sys.exit(1)
+
+    if alias:
+        print(f"\n  [ronin-scan] {alias} → {resolved}\n")
+    else:
+        print(f"\n  [ronin-scan] target: {resolved}\n")
+
+    try:
+        result = subprocess.run([str(_RONIN_CLI), "scan", resolved], timeout=120)
+        sys.exit(result.returncode)
+    except FileNotFoundError:
+        print(f"Error: Ronin CLI not executable: {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+    except subprocess.TimeoutExpired:
+        print("Error: scan timed out after 120s.", file=sys.stderr)
+        sys.exit(1)
+
+
+# ── ronin-timeline ────────────────────────────────────────────────────────────
+
+def cmd_ronin_timeline(agent_id: int, limit: int = 20) -> None:
+    conn = _db()
+    if not conn:
+        print(f"Error: Ronin DB not found at {_RONIN_DB}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        c = conn.cursor()
+        c.execute("""
+            SELECT e.id, e.type, e.severity, e.occurred_at,
+                   e.attributes, ie.incident_id
+            FROM events e
+            LEFT JOIN incident_events ie ON e.id = ie.event_id
+            WHERE e.agent_id = ?
+            ORDER BY e.occurred_at DESC, e.id DESC
+            LIMIT ?
+        """, (agent_id, limit))
+        rows = [dict(r) for r in c.fetchall()]
+    finally:
+        conn.close()
+
+    if not rows:
+        print(f"  No events for agent {agent_id}.")
+        return
+
+    print(f"\n=== Ronin Timeline — agent {agent_id} (latest {len(rows)}) ===\n")
+    for ev in rows:
+        attrs   = _parse_attrs(ev.get("attributes"))
+        ts      = (ev.get("occurred_at") or "")[:19]
+        sev     = (ev.get("severity") or "").upper()
+        etype   = ev.get("type", "")
+        inc     = ev.get("incident_id") or ""
+        path    = attrs.get("file_path", "")
+        action  = attrs.get("policy_action", "")
+        score   = attrs.get("trust_score")
+        tscore  = f" trust={score}" if score is not None else ""
+        inc_str = f"  incident={inc}" if inc else ""
+        print(f"  {ts}  [{sev:6}]  {etype}  {path}{tscore}  {action}{inc_str}")
+    print()
+
+
+# ── ronin-incidents ───────────────────────────────────────────────────────────
+
+def cmd_ronin_incidents(limit: int = 20) -> None:
+    conn = _db()
+    if not conn:
+        print(f"Error: Ronin DB not found at {_RONIN_DB}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        c = conn.cursor()
+        c.execute("""
+            SELECT id, status, severity, title, category,
+                   mode_at_creation, created_at, agent_id
+            FROM incidents
+            ORDER BY created_at DESC
+            LIMIT ?
+        """, (limit,))
+        rows = [dict(r) for r in c.fetchall()]
+    finally:
+        conn.close()
+
+    if not rows:
+        print("  No incidents recorded.")
+        return
+
+    print(f"\n=== Ronin Incidents (latest {len(rows)}) ===\n")
+    for inc in rows:
+        inc_id  = inc.get("id", "")
+        status  = inc.get("status", "")
+        sev     = (inc.get("severity") or "").upper()
+        mode    = (inc.get("mode_at_creation") or "normal").lower()
+        title   = inc.get("title", "")
+        created = (inc.get("created_at") or "")[:19]
+        marker  = " ⚠" if sev == "HIGH" and mode == "lockdown" else ""
+        print(f"  {inc_id}  [{status}/{sev}{marker}]  mode={mode}  {created}")
+        if title:
+            print(f"    {title}")
+    print()
+
+
+# ── ronin-incident-show ───────────────────────────────────────────────────────
+
+def cmd_ronin_incident_show(incident_id: str) -> None:
+    conn = _db()
+    if not conn:
+        print(f"Error: Ronin DB not found at {_RONIN_DB}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        c = conn.cursor()
+        c.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,))
+        row = c.fetchone()
+        if not row:
+            c.execute(
+                "SELECT * FROM incidents WHERE id LIKE ? ORDER BY created_at DESC LIMIT 1",
+                (f"%{incident_id}%",),
+            )
+            row = c.fetchone()
+        if not row:
+            print(f"Error: Incident not found: {incident_id!r}", file=sys.stderr)
+            conn.close()
+            sys.exit(1)
+        inc = dict(row)
+        c.execute("""
+            SELECT e.*
+            FROM events e
+            JOIN incident_events ie ON e.id = ie.event_id
+            WHERE ie.incident_id = ?
+            ORDER BY e.occurred_at ASC
+        """, (inc["id"],))
+        events = [dict(r) for r in c.fetchall()]
+    finally:
+        conn.close()
+
+    print(f"\n=== Ronin Incident: {inc['id']} ===\n")
+    print(f"  Status   : {inc.get('status')}")
+    print(f"  Severity : {(inc.get('severity') or '').upper()}")
+    print(f"  Title    : {inc.get('title')}")
+    print(f"  Category : {inc.get('category')}")
+    print(f"  Agent    : {inc.get('agent_id')}")
+    print(f"  Mode     : {inc.get('mode_at_creation')}")
+    print(f"  Created  : {(inc.get('created_at') or '')[:19]}")
+    print(f"  Updated  : {(inc.get('updated_at') or '')[:19]}")
+
+    if events:
+        print(f"\n  Events ({len(events)}):")
+        for ev in events:
+            attrs  = _parse_attrs(ev.get("attributes"))
+            ts     = (ev.get("occurred_at") or "")[:19]
+            sev    = (ev.get("severity") or "").upper()
+            etype  = ev.get("type", "")
+            path   = attrs.get("file_path", "")
+            action = attrs.get("policy_action", "")
+            score  = attrs.get("trust_score")
+            tscore = f" trust={score}" if score is not None else ""
+            print(f"    {ts}  [{sev:6}]  {etype}  {path}{tscore}  {action}")
+    else:
+        print("\n  No linked events.")
+    print()
+
+
+# ── ronin-logs ────────────────────────────────────────────────────────────────
+
+def cmd_ronin_logs(lines: int = 50) -> None:
+    fetched = False
+    for svc in ("ronin.service", "ronin-web.service"):
+        try:
+            r = subprocess.run(
+                ["journalctl", "-u", svc, "-n", str(lines),
+                 "--no-pager", "--output=short"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                print(f"\n=== Logs: {svc} (last {lines}) ===\n")
+                print(r.stdout)
+                fetched = True
+        except Exception:
+            pass
+
+    if not fetched:
+        for log_path in (_RONIN_LOG, _RONIN_LOG_ALT):
+            if log_path.exists():
+                print(f"\n=== {log_path} (last {lines} lines) ===\n")
+                try:
+                    r = subprocess.run(
+                        ["tail", "-n", str(lines), str(log_path)],
+                        capture_output=True, text=True, timeout=5,
+                    )
+                    print(r.stdout or "  (empty)")
+                except Exception as e:
+                    print(f"  Error reading log: {e}")
+                return
+        print("  journalctl unavailable and no fallback log found.")

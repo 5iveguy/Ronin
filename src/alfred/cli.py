@@ -2,43 +2,134 @@
 cli.py — Alfred v1 command-line interface.
 
 All commands are registered here. Logic lives in each module.
-Add new commands by:
-  1. Adding the argparse subparser in build_parser()
-  2. Adding the dispatch case in main()
-  3. Adding any new tables to db.py init_db()
+
+To add a new command:
+  1. Add the argparse subparser in build_parser()
+  2. Add the dispatch case in main()
+  3. Add any new tables to db.py init_db()
+  4. Update docs/schema.md and docs/workflows.md
 """
 
 import argparse
+import sys
 
-from .db import get_connection, init_db
-from .projects import add_project, list_projects, update_project, done_project
-from .content import (
-    add_content_project,
-    list_content_projects,
-    add_content_task,
-    list_content_tasks,
-    content_today,
-    update_content_task,
+from .db import get_connection, init_db, repair_bad_area_values
+from .helpers import did_you_mean, VALID_AREAS, AREAS_DISPLAY, format_tags
+from .websites.registry import OWNER_TYPES, STATUSES, SITE_KINDS
+
+from .projects import (
+    add_project, list_projects, show_project,
+    update_project, done_project, delete_project,
 )
-from .tasks import add_task, list_tasks, done_task
+from .content import (
+    add_content_task, list_content_tasks, show_content_task,
+    content_today, update_content_task, delete_content_task,
+)
+from .tasks import (
+    add_task, list_tasks, board_tasks, show_task,
+    update_task, done_task, delete_task,
+)
 from .learning import (
-    add_learning_path,
-    list_learning_paths,
-    add_learning_item,
-    list_learning_items,
-    learning_today,
-    start_learning_item,
-    done_learning_item,
+    add_learning_path, list_learning_paths,
+    show_learning_path, update_learning_path, delete_learning_path,
+    add_learning_item, list_learning_items, show_learning_item,
+    learning_today, update_learning_item,
+    start_learning_item, done_learning_item, delete_learning_item,
 )
 from .ronin import (
-    add_ronin_upgrade,
-    list_ronin_upgrades,
-    update_ronin_upgrade,
-    done_ronin_upgrade,
+    add_ronin_upgrade, list_ronin_upgrades, show_ronin_upgrade,
+    update_ronin_upgrade, done_ronin_upgrade, delete_ronin_upgrade,
 )
-from .memory import add_memory_link, list_memory_links
-from .prompts import log_prompt, list_prompts, show_prompt
+from .memory import (
+    add_memory_link, list_memory_links, show_memory_link,
+    update_memory_link, delete_memory_link,
+)
+from .prompts import (
+    log_prompt, list_prompts, show_prompt,
+    update_prompt, delete_prompt,
+)
+from .agents import list_agents, show_agent
+from .ronin_runtime import (
+    cmd_ronin_health, cmd_ronin_services, cmd_ronin_scan,
+    cmd_ronin_timeline, cmd_ronin_incidents, cmd_ronin_incident_show,
+    cmd_ronin_logs,
+)
+from .maya_ops import (
+    cmd_maya_target, cmd_maya_set, cmd_maya_run, cmd_maya_calls,
+    cmd_maya_called, cmd_maya_rotate, cmd_maya_db, cmd_maya_clean,
+    cmd_maya_reset_day, cmd_maya_analyze,
+)
+from .elena_ops import cmd_elena_health, cmd_elena_logs
+from .perf import cmd_perf
 
+# ── YouTube / Websites / Publish (lazy — optional deps) ──────────────────────
+try:
+    from .youtube.commands import cmd_youtube_upload
+    _YOUTUBE_AVAILABLE = True
+except ImportError:
+    _YOUTUBE_AVAILABLE = False
+
+try:
+    from .websites.commands import (
+        cmd_website_init, cmd_website_build,
+        cmd_website_preview, cmd_website_video_publish,
+        cmd_website_list,
+    )
+    from .publish.commands import cmd_video_publish_all
+    _WEBSITES_AVAILABLE = True
+except ImportError:
+    _WEBSITES_AVAILABLE = False
+
+try:
+    from .shopify.commands import (
+        cmd_shopify_connect, cmd_shopify_status,
+        cmd_shopify_seed_store, cmd_shopify_launch_store,
+    )
+    _SHOPIFY_AVAILABLE = True
+except ImportError:
+    _SHOPIFY_AVAILABLE = False
+
+
+# ── Notion lazy imports ───────────────────────────────────────────────────────
+# Exposed as notion-* to avoid colliding with SQLite content-list/content-update.
+# Primary interface is the standalone console scripts in entrypoints.py.
+try:
+    from .notion.commands import (
+        cmd_content_create,
+        cmd_content_update,
+        cmd_content_list,
+        cmd_content_publish,
+        cmd_content_platform_add,
+        cmd_content_doctor,
+        cmd_content_create_from_preset,
+    )
+    _NOTION_AVAILABLE = True
+except ImportError:
+    _NOTION_AVAILABLE = False
+
+# ── Briefings lazy imports ────────────────────────────────────────────────────
+try:
+    from .briefings.commands import (
+        cmd_briefing_fetch,
+        cmd_briefing_rank,
+        cmd_briefing_render,
+        cmd_briefing_send,
+        cmd_briefing_run,
+        cmd_briefing_config_show,
+        cmd_briefing_config_update,
+        cmd_briefing_track_show,
+        cmd_briefing_track_done,
+        cmd_briefing_track_enable,
+        cmd_briefing_track_disable,
+        cmd_briefing_book_set,
+        cmd_briefing_book_show,
+    )
+    _BRIEFINGS_AVAILABLE = True
+except ImportError:
+    _BRIEFINGS_AVAILABLE = False
+
+
+# ── Parser ────────────────────────────────────────────────────────────────────
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -47,234 +138,620 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # ── system ──────────────────────────────────────────────────────────────
+    # ── system ────────────────────────────────────────────────────────────────
+    sub.add_parser("init-db",      help="Initialize the Alfred database")
+    sub.add_parser("area-list",    help="List standard area slugs")
+    sub.add_parser("repair-areas", help="Fix corrupted multi-word area values")
+    sub.add_parser("hq",           help="Command center — morning opener (all agents + GOTHAM STATE)")
+    sub.add_parser("formation",    help="[alias: hq] Command center dashboard")
 
-    sub.add_parser("init-db", help="Initialize the Alfred database")
-
-    # ── projects ─────────────────────────────────────────────────────────────
-
+    # ── projects ──────────────────────────────────────────────────────────────
     sub.add_parser("project-add", help="Add a new project")
 
     pl = sub.add_parser("project-list", help="List active projects")
-    pl.add_argument("--area", help="Filter by area")
+    pl.add_argument("--area",   help="Filter by primary area")
+    pl.add_argument("--tag",    help="Filter by secondary tag")
     pl.add_argument("--status", help="Filter by status (active/paused/done/archived)")
 
+    ps = sub.add_parser("project-show",   help="Show full project detail")
+    ps.add_argument("project_id", type=int)
     pu = sub.add_parser("project-update", help="Update a project")
     pu.add_argument("project_id", type=int)
+    pdn = sub.add_parser("project-done",  help="Mark a project as done")
+    pdn.add_argument("project_id", type=int)
+    pdel = sub.add_parser("project-delete", help="Delete a project (soft)")
+    pdel.add_argument("project_id", type=int)
 
-    pd = sub.add_parser("project-done", help="Mark a project as done")
-    pd.add_argument("project_id", type=int)
-
-    # ── content ──────────────────────────────────────────────────────────────
-
-    sub.add_parser("content-project-add", help="Add a new content series or show")
-    sub.add_parser("content-project-list", help="List content projects")
-    sub.add_parser("content-add", help="Add a new content piece or episode")
+    # ── content tasks ─────────────────────────────────────────────────────────
+    sub.add_parser("content-add",   help="Add a content piece or episode")
+    sub.add_parser("content-today", help="[legacy] Show content items due today")
 
     cl = sub.add_parser("content-list", help="List content tasks")
-    cl.add_argument("--area", help="Filter by area")
-    cl.add_argument("--status", help="Filter by status")
+    cl.add_argument("--area"); cl.add_argument("--tag"); cl.add_argument("--status")
 
-    sub.add_parser("content-today", help="Show content due today")
-
+    cs = sub.add_parser("content-show",   help="Show full content task detail")
+    cs.add_argument("task_id", type=int)
     cu = sub.add_parser("content-update", help="Update a content task")
     cu.add_argument("task_id", type=int)
+    cdel = sub.add_parser("content-delete", help="Delete a content task (soft)")
+    cdel.add_argument("task_id", type=int)
 
-    # ── tasks ────────────────────────────────────────────────────────────────
-
+    # ── tasks ─────────────────────────────────────────────────────────────────
     sub.add_parser("task-add", help="Add a new task")
 
-    tl = sub.add_parser("task-list", help="List open tasks")
-    tl.add_argument("--area", help="Filter by area")
-    tl.add_argument("--all", dest="all_tasks", action="store_true",
-                    help="Include done tasks")
+    tl = sub.add_parser("task-list", help="Linear task list — stable columns, quick scanning")
+    tl.add_argument("--area"); tl.add_argument("--tag")
+    tl.add_argument("--all", dest="all_tasks", action="store_true", help="Include done tasks")
 
-    td = sub.add_parser("task-done", help="Mark a task as done")
-    td.add_argument("task_id", type=int)
+    tb = sub.add_parser("task-board",  help="Grouped task board: OPEN / IN PROGRESS / WAITING / BLOCKED")
+    tb.add_argument("--area"); tb.add_argument("--tag")
 
-    # ── learning ─────────────────────────────────────────────────────────────
+    ta = sub.add_parser("task-active", help="[alias: task-board] Grouped active-task board")
+    ta.add_argument("--area"); ta.add_argument("--tag")
 
-    sub.add_parser("learning-path-add", help="Add a new learning path")
+    ts  = sub.add_parser("task-show",   help="Show full task detail"); ts.add_argument("task_id", type=int)
+    tu  = sub.add_parser("task-update", help="Update a task");         tu.add_argument("task_id", type=int)
+    tdn = sub.add_parser("task-done",   help="Mark a task as done");   tdn.add_argument("task_id", type=int)
+    tdel= sub.add_parser("task-delete", help="Delete a task (soft)");  tdel.add_argument("task_id", type=int)
+
+    # ── learning paths ────────────────────────────────────────────────────────
+    sub.add_parser("learning-path-add",  help="Add a new learning path")
     sub.add_parser("learning-path-list", help="List learning paths")
-    sub.add_parser("learning-add", help="Add a new learning topic or resource")
+    lps  = sub.add_parser("learning-path-show",   help="Show learning path detail");   lps.add_argument("path_id", type=int)
+    lpu  = sub.add_parser("learning-path-update", help="Update a learning path");      lpu.add_argument("path_id", type=int)
+    lpdel= sub.add_parser("learning-path-delete", help="Delete a learning path (soft)"); lpdel.add_argument("path_id", type=int)
+
+    # ── learning items ────────────────────────────────────────────────────────
+    sub.add_parser("learning-add",   help="Add a learning topic or resource")
+    sub.add_parser("learning-today", help="Show active learning items")
 
     ll = sub.add_parser("learning-list", help="List learning items")
     ll.add_argument("--status", help="Filter by status (todo/in-progress/done)")
 
-    sub.add_parser("learning-today", help="Show active learning items")
+    lshow = sub.add_parser("learning-show",   help="Show full learning item detail"); lshow.add_argument("item_id", type=int)
+    lu    = sub.add_parser("learning-update", help="Update a learning item");         lu.add_argument("item_id", type=int)
+    lstart= sub.add_parser("learning-start",  help="Mark learning item as in-progress"); lstart.add_argument("item_id", type=int)
+    ldone = sub.add_parser("learning-done",   help="Mark a learning item as done");   ldone.add_argument("item_id", type=int)
+    ldel  = sub.add_parser("learning-delete", help="Delete a learning item (soft)");  ldel.add_argument("item_id", type=int)
 
-    ls = sub.add_parser("learning-start", help="Mark a learning item as in-progress")
-    ls.add_argument("item_id", type=int)
-
-    ld = sub.add_parser("learning-done", help="Mark a learning item as done")
-    ld.add_argument("item_id", type=int)
-
-    # ── ronin ────────────────────────────────────────────────────────────────
-
-    sub.add_parser("ronin-add", help="Log a RONIN upgrade idea or plan")
+    # ── ronin ─────────────────────────────────────────────────────────────────
+    sub.add_parser("ronin-add", help="Log a RONIN upgrade idea (ideation tracker — use task-add for actionable work)")
 
     rl = sub.add_parser("ronin-list", help="List RONIN upgrades")
-    rl.add_argument("--area", help="Filter by area")
-    rl.add_argument("--priority", help="Filter by priority (high/medium/low)")
-    rl.add_argument("--status", help="Filter by status")
+    rl.add_argument("--area"); rl.add_argument("--tag")
+    rl.add_argument("--priority"); rl.add_argument("--status")
 
-    ru = sub.add_parser("ronin-update", help="Update a RONIN upgrade")
-    ru.add_argument("upgrade_id", type=int)
+    rs  = sub.add_parser("ronin-show",   help="Show full RONIN upgrade detail"); rs.add_argument("upgrade_id", type=int)
+    ru  = sub.add_parser("ronin-update", help="Update a RONIN upgrade");         ru.add_argument("upgrade_id", type=int)
+    rdn = sub.add_parser("ronin-done",   help="Mark a RONIN upgrade as done");   rdn.add_argument("upgrade_id", type=int)
+    rdel= sub.add_parser("ronin-delete", help="Delete a RONIN upgrade (soft)");  rdel.add_argument("upgrade_id", type=int)
 
-    rd = sub.add_parser("ronin-done", help="Mark a RONIN upgrade as done")
-    rd.add_argument("upgrade_id", type=int)
-
-    # ── memory ───────────────────────────────────────────────────────────────
-
+    # ── memory ────────────────────────────────────────────────────────────────
     sub.add_parser("memory-link", help="Save a Notion, Obsidian, or web reference")
 
-    ml = sub.add_parser("memory-list", help="List memory references")
-    ml.add_argument("--source", help="Filter by source (notion/obsidian/web/other)")
-    ml.add_argument("--area", help="Filter by area")
-    ml.add_argument("--tag", help="Filter by tag")
+    mml = sub.add_parser("memory-list", help="List memory references")
+    mml.add_argument("--source"); mml.add_argument("--area"); mml.add_argument("--tag")
 
-    # ── prompts ──────────────────────────────────────────────────────────────
+    mms  = sub.add_parser("memory-show",   help="Show full memory link detail"); mms.add_argument("link_id", type=int)
+    mmu  = sub.add_parser("memory-update", help="Update a memory reference");    mmu.add_argument("link_id", type=int)
+    mmdel= sub.add_parser("memory-delete", help="Delete a memory reference (soft)"); mmdel.add_argument("link_id", type=int)
 
+    # ── prompts ───────────────────────────────────────────────────────────────
     sub.add_parser("prompt-log", help="Log a prompt run")
 
     prl = sub.add_parser("prompt-list", help="List recent prompt runs")
-    prl.add_argument("--area", help="Filter by area")
-    prl.add_argument("--limit", type=int, default=20, help="Number of results")
+    prl.add_argument("--area"); prl.add_argument("--tag")
+    prl.add_argument("--limit", type=int, default=20)
 
-    prs = sub.add_parser("prompt-show", help="Show full prompt text")
-    prs.add_argument("prompt_id", type=int)
+    prs  = sub.add_parser("prompt-show",   help="Show full prompt text and notes"); prs.add_argument("prompt_id", type=int)
+    pru  = sub.add_parser("prompt-update", help="Update a prompt run");              pru.add_argument("prompt_id", type=int)
+    prdel= sub.add_parser("prompt-delete", help="Delete a prompt run (soft)");       prdel.add_argument("prompt_id", type=int)
+
+    # ── Notion aliases (notion-* avoids collision with SQLite content-*) ─────
+    _nc = sub.add_parser("notion-create", help="[Notion] Start a new content idea")
+    _nc.add_argument("title", nargs="?", default=None)
+    _nc.add_argument("--idea-name", dest="idea_name")
+    _nc.add_argument("--series"); _nc.add_argument("--priority")
+    _nc.add_argument("--platform"); _nc.add_argument("--slug")
+    _nc.add_argument("--dry-run", dest="dry_run", action="store_true")
+    _nc.add_argument("--verbose", action="store_true")
+    _nc.add_argument("--open",    action="store_true")
+
+    _nu = sub.add_parser("notion-update", help="[Notion] Update a content record")
+    _nu.add_argument("identifier")
+    _nu.add_argument("--title"); _nu.add_argument("--idea-name", dest="idea_name")
+    _nu.add_argument("--series"); _nu.add_argument("--priority"); _nu.add_argument("--slug")
+    _nu.add_argument("--dry-run", dest="dry_run", action="store_true")
+    _nu.add_argument("--verbose", action="store_true")
+    _nu.add_argument("--open",    action="store_true")
+
+    _nl = sub.add_parser("notion-list", help="[Notion] List content pipeline")
+    _nl.add_argument("--search")
+    _nl.add_argument("--high-priority",       dest="high_priority",       action="store_true")
+    _nl.add_argument("--ready-to-script",     dest="ready_to_script",     action="store_true")
+    _nl.add_argument("--published-this-week", dest="published_this_week", action="store_true")
+    _nl.add_argument("--limit", type=int, default=50)
+    _nl.add_argument("--verbose", action="store_true")
+
+    _np = sub.add_parser("notion-publish", help="[Notion] Mark content as published")
+    _np.add_argument("identifier")
+    _np.add_argument("--url"); _np.add_argument("--platform"); _np.add_argument("--date")
+    _np.add_argument("--dry-run", dest="dry_run", action="store_true")
+    _np.add_argument("--verbose", action="store_true")
+    _np.add_argument("--open",    action="store_true")
+
+    _npa = sub.add_parser("notion-platform-add", help="[Notion] Platform adaptation")
+    _npa.add_argument("identifier")
+    _npa.add_argument("--platform", required=True)
+    _npa.add_argument("--dry-run", dest="dry_run", action="store_true")
+    _npa.add_argument("--verbose", action="store_true")
+
+    _nd = sub.add_parser("notion-doctor", help="[Notion] Verify environment and connectivity")
+    _nd.add_argument("--verbose", action="store_true")
+
+    _ncfp = sub.add_parser("notion-create-from-preset", help="[Notion] Create a content idea using a Hermes preset")
+    _ncfp.add_argument("--preset",      required=True,  help="Preset name (basketball, movies, tv, podcasts, short-form)")
+    _ncfp.add_argument("--title",       default=None,   help="Page title (overrides idea-name as title)")
+    _ncfp.add_argument("--idea-name",   dest="idea_name", default=None, help="Content idea description")
+    _ncfp.add_argument("--series",      default=None,   help="Series / Format override")
+    _ncfp.add_argument("--priority",    default=None,   help="Priority override (Low / Medium / High)")
+    _ncfp.add_argument("--platform",    dest="platforms", action="append", default=[], metavar="PLATFORM",
+                       help="Platform (repeatable: --platform TikTok --platform 'IG Reel')")
+    _ncfp.add_argument("--slug",        default=None,   help="Slug / Handle override")
+    _ncfp.add_argument("--team",        dest="teams",   action="append", default=[], metavar="TEAM",
+                       help="Team name (repeatable)")
+    _ncfp.add_argument("--player",      dest="players", action="append", default=[], metavar="PLAYER",
+                       help="Player name (repeatable)")
+    _ncfp.add_argument("--source-link", dest="source_link", default=None, help="Source URL")
+    _ncfp.add_argument("--notes",       default=None,   help="Notes / Angle text")
+    _ncfp.add_argument("--dry-run",     dest="dry_run", action="store_true")
+    _ncfp.add_argument("--verbose",     action="store_true")
+    _ncfp.add_argument("--open",        action="store_true", help="Open page in browser after creation")
+
+    sub.add_parser("notion-platforms", help="[Notion] List all platform profiles")
+
+    # ── agents ────────────────────────────────────────────────────────────────
+    sub.add_parser("agent-list", help="List all configured agents (reads agents.yaml)")
+    ags = sub.add_parser("agent-show", help="Show detail for a configured agent")
+    ags.add_argument("name", help="Agent name (e.g. ronin, maya, alfred)")
+
+    # ── Ronin runtime (read-only; separate from ronin upgrade-tracker) ────────
+    sub.add_parser("ronin-health",   help="[Ronin] Health: services, CLI, baseline, DB")
+    sub.add_parser("ronin-services", help="[Ronin] Show service status (monitor/web)")
+
+    rsc = sub.add_parser("ronin-scan", help="[Ronin] Scan a path or configured agent (e.g. alfred, maya)")
+    rsc.add_argument("target", nargs="?", default=None,
+                     help="Path, directory, or agent name (e.g. alfred, maya, ronin)")
+    rsc.add_argument("--all-agents", dest="all_agents", action="store_true",
+                     help="Scan all configured agent roots (from agents.yaml)")
+
+    rtl = sub.add_parser("ronin-timeline", help="[Ronin] Show agent event timeline")
+    rtl.add_argument("agent_id", type=int, nargs="?", default=1, help="Agent ID (default: 1)")
+    rtl.add_argument("--limit", type=int, default=20)
+
+    rin = sub.add_parser("ronin-incidents",     help="[Ronin] List recent incidents")
+    rin.add_argument("--limit", type=int, default=20)
+
+    ris = sub.add_parser("ronin-incident-show", help="[Ronin] Show incident detail")
+    ris.add_argument("incident_id", help="Incident ID (e.g. inc_1774933889289)")
+
+    rlo = sub.add_parser("ronin-logs", help="[Ronin] Show recent service logs")
+    rlo.add_argument("--lines", type=int, default=50)
+
+    # ── Maya operations ───────────────────────────────────────────────────────
+    sub.add_parser("maya-target",    help="[Maya] Show current lead-gen target config")
+
+    mset = sub.add_parser("maya-set", help="[Maya] Set industry, state, city, zip, or limit")
+    mset.add_argument("key",   help="Field: industry | state | city | zip | limit")
+    mset.add_argument("value", nargs="+", help="New value (multiple words OK for city/state)")
+
+    sub.add_parser("maya-run",       help="[Maya] Trigger lead scraper run")
+
+    mcl = sub.add_parser("maya-calls", help="[Maya] Show call list")
+    mcl.add_argument("--open",    action="store_true", help="Only uncalled leads")
+    mcl.add_argument("--website", action="store_true", help="Only leads with a website")
+    mcl.add_argument("--top",     action="store_true", help="Top 10 by lead score")
+    mcl.add_argument("--reviews", action="store_true", help="Sort by review count desc")
+
+    mcd = sub.add_parser("maya-called",    help="[Maya] Mark a lead as called (IDX from maya-calls)")
+    mcd.add_argument("n", type=int, help="Lead index (1-based full-list IDX from maya-calls)")
+
+    sub.add_parser("maya-rotate",   help="[Maya] Re-sort uncalled leads by priority score")
+    sub.add_parser("maya-db",       help="[Maya] Show JSON storage file overview")
+    sub.add_parser("maya-clean",    help="[Maya] Remove nameless and duplicate-phone leads")
+    sub.add_parser("maya-reset-day",help="[Maya] Clear all called flags (keeps all leads)")
+    sub.add_parser("maya-analyze",  help="[Maya] Analyze lead data: score, ratings, coverage")
+
+    # ── Elena operational awareness (read-only) ───────────────────────────────
+    sub.add_parser("elena-health", help="[Elena] Service health and lead status overview")
+    elo = sub.add_parser("elena-logs",   help="[Elena] Recent log/activity output")
+    elo.add_argument("--lines", type=int, default=50)
+
+    # ── Briefing pipeline ─────────────────────────────────────────────────────
+    bf   = sub.add_parser("briefing-fetch",  help="[Briefing] Fetch from all configured sources")
+    bf.add_argument("--verbose", action="store_true")
+
+    br   = sub.add_parser("briefing-rank",   help="[Briefing] Rank and filter fetched items")
+    br.add_argument("--verbose", action="store_true")
+    br.add_argument("--top-n", dest="top_n", type=int, default=30)
+
+    brd  = sub.add_parser("briefing-render", help="[Briefing] Render markdown briefing")
+    brd.add_argument("--verbose", action="store_true")
+
+    bs   = sub.add_parser("briefing-send",   help="[Briefing] Send briefing to Telegram")
+    bs.add_argument("--verbose", action="store_true")
+
+    brun = sub.add_parser("briefing-run",    help="[Briefing] Full pipeline: fetch→rank→render→send")
+    brun.add_argument("--verbose", action="store_true")
+    brun.add_argument("--send",    action="store_true", help="Send to Telegram after rendering")
+
+    # ── Briefing config and track management ──────────────────────────────────
+    sub.add_parser("briefing-config-show",   help="[Briefing] Show current config and track status")
+    sub.add_parser("briefing-config-update", help="[Briefing] Update model/caps interactively")
+    sub.add_parser("briefing-track-show",    help="[Briefing] Show all tracks with status and progress")
+
+    btd = sub.add_parser("briefing-track-done",    help="[Briefing] Mark a track as done for today")
+    btd.add_argument("track", help="Track name (e.g. bible, lesson, civics, market, quiz)")
+
+    bte = sub.add_parser("briefing-track-enable",  help="[Briefing] Enable a track")
+    bte.add_argument("track", help="Track name")
+
+    btx = sub.add_parser("briefing-track-disable", help="[Briefing] Disable a track")
+    btx.add_argument("track", help="Track name")
+
+    # ── Book of the month ─────────────────────────────────────────────────────
+    bbs = sub.add_parser("briefing-book-set",  help="[Briefing] Set the book of the month")
+    bbs.add_argument("title",  help="Book title (use quotes)")
+    bbs.add_argument("author", help="Author name (use quotes)")
+
+    sub.add_parser("briefing-book-show", help="[Briefing] Show the current book of the month")
+
+    # ── YouTube ───────────────────────────────────────────────────────────────
+    ytu = sub.add_parser("youtube-upload", help="[YouTube] Upload a video file to YouTube")
+    ytu.add_argument("file",                                  help="Local video file path")
+    ytu.add_argument("--title",       required=True,          help="Video title")
+    ytu.add_argument("--description", default="",             help="Video description")
+    ytu.add_argument("--tags",        default="",             help="Comma-separated tags")
+    ytu.add_argument("--privacy",     default="private",      help="public | private | unlisted")
+    ytu.add_argument("--thumbnail",   default=None,           help="Thumbnail image path")
+    ytu.add_argument("--notion-id",   dest="notion_id",       help="Notion page ID or slug for write-back")
+    ytu.add_argument("--client",      default=None,           help="Client label")
+
+    # ── Websites ──────────────────────────────────────────────────────────────
+    wsi = sub.add_parser("website-init",    help="[Website] Initialize a website project")
+    wsi.add_argument("slug",                     help="Project slug (e.g. my-site)")
+    wsi.add_argument("--title",      default=None,        help="Site title (defaults to slug)")
+    wsi.add_argument("--label",      default=None,        help="Display label (defaults to title)")
+    wsi.add_argument("--owner-type", dest="owner_type",   default="internal",
+                     choices=list(OWNER_TYPES),
+                     help="Owner type (default: internal)")
+    wsi.add_argument("--status",     default="draft",
+                     choices=list(STATUSES),
+                     help="Initial status (default: draft)")
+    wsi.add_argument("--site-kind",  dest="site_kind",    default="content",
+                     choices=list(SITE_KINDS),
+                     help="Site kind (default: content)")
+    wsi.add_argument("--pinned",     action="store_true", help="Pin this project in website-list")
+
+    wsb = sub.add_parser("website-build",   help="[Website] Build static HTML into artifacts/")
+    wsb.add_argument("slug",                help="Project slug")
+
+    wsp = sub.add_parser("website-preview", help="[Website] Serve site locally for preview (not production)")
+    wsp.add_argument("slug",                help="Project slug")
+    wsp.add_argument("--port", type=int, default=8000, help="Local port (default: 8000)")
+
+    wvp = sub.add_parser("website-video-publish", help="[Website] Add/update a video record and rebuild")
+    wvp.add_argument("--project",     required=True,             help="Project slug")
+    wvp.add_argument("--title",       required=True,             help="Video title")
+    wvp.add_argument("--youtube-id",  dest="youtube_id",  default="", help="YouTube video ID")
+    wvp.add_argument("--youtube-url", dest="youtube_url", default="", help="YouTube URL (computed from ID if omitted)")
+    wvp.add_argument("--description", default="",                help="Video description")
+    wvp.add_argument("--no-rebuild",  dest="no_rebuild",  action="store_true", help="Skip site rebuild")
+
+    vpa = sub.add_parser("video-publish-all", help="[Publish] Full pipeline: upload → website → Notion")
+    vpa.add_argument("file",                              help="Local video file path")
+    vpa.add_argument("--title",      required=True,       help="Video title")
+    vpa.add_argument("--project",    required=True,       help="Website project slug")
+    vpa.add_argument("--description", default="",         help="Video description")
+    vpa.add_argument("--tags",        default="",         help="Comma-separated tags")
+    vpa.add_argument("--privacy",     default="private",  help="public | private | unlisted")
+    vpa.add_argument("--thumbnail",   default=None,       help="Thumbnail image path")
+    vpa.add_argument("--notion-id",   dest="notion_id",   help="Notion page ID or slug for write-back")
+
+    sub.add_parser("website-list", help="[Website] List all registered website projects")
+
+    # ── Perf ──────────────────────────────────────────────────────────────────
+    pf = sub.add_parser("perf", help="Time key Alfred commands and report threshold grades")
+    pf.add_argument("--project", default=None, help="Project slug for website-build sample (auto-detected if omitted)")
+
+    # ── Shopify ───────────────────────────────────────────────────────────────
+    shc = sub.add_parser("shopify-connect", help="[Shopify] Save and validate store credentials")
+    shc.add_argument("--shop-domain",  dest="shop_domain",  default=None, help="e.g. your-store.myshopify.com")
+    shc.add_argument("--access-token", dest="access_token", default=None, help="shpat_... admin token")
+
+    sub.add_parser("shopify-status",       help="[Shopify] Show connected store info")
+    sub.add_parser("shopify-seed-store",   help="[Shopify] Write data/shopify/seed.json scaffold")
+
+    sls = sub.add_parser("shopify-launch-store", help="[Shopify] Push seed.json products + pages to store")
+    sls.add_argument("--force", action="store_true", help="Overwrite existing seed file")
 
     return parser
 
 
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _all_commands(parser: argparse.ArgumentParser) -> list[str]:
+    return list(parser._subparsers._actions[-1].choices.keys())  # type: ignore[union-attr]
+
+
+def _missing_id_hint(command: str) -> str:
+    examples = {
+        "project-show":    "alfred project-show 3",
+        "project-update":  "alfred project-update 3",
+        "project-done":    "alfred project-done 3",
+        "project-delete":  "alfred project-delete 3",
+        "content-show":    "alfred content-show 5",
+        "content-update":  "alfred content-update 5",
+        "content-delete":  "alfred content-delete 5",
+        "task-show":       "alfred task-show 4",
+        "task-update":     "alfred task-update 4",
+        "task-done":       "alfred task-done 4",
+        "task-delete":     "alfred task-delete 4",
+        "learning-path-show":   "alfred learning-path-show 1",
+        "learning-path-update": "alfred learning-path-update 1",
+        "learning-path-delete": "alfred learning-path-delete 1",
+        "learning-show":   "alfred learning-show 6",
+        "learning-update": "alfred learning-update 6",
+        "learning-start":  "alfred learning-start 6",
+        "learning-done":   "alfred learning-done 6",
+        "learning-delete": "alfred learning-delete 6",
+        "ronin-show":      "alfred ronin-show 7",
+        "ronin-update":    "alfred ronin-update 7",
+        "ronin-done":      "alfred ronin-done 7",
+        "ronin-delete":    "alfred ronin-delete 7",
+        "memory-show":     "alfred memory-show 8",
+        "memory-update":   "alfred memory-update 8",
+        "memory-delete":   "alfred memory-delete 8",
+        "prompt-show":     "alfred prompt-show 9",
+        "prompt-update":   "alfred prompt-update 9",
+        "prompt-delete":   "alfred prompt-delete 9",
+        "agent-show":      "alfred agent-show ronin",
+    }
+    example = examples.get(command, f"alfred {command} <id>")
+    return f"  This command requires an ID. Example: {example}"
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
 def main() -> None:
     parser = build_parser()
-    args = parser.parse_args()
+    known  = _all_commands(parser)
 
-    # ── system ───────────────────────────────────────────────────────────────
-
-    if args.command == "init-db":
-        init_db()
-        print("Alfred database initialized.")
-        return
-
-    # All other commands need a DB connection
-    conn = get_connection()
+    if len(sys.argv) >= 2:
+        candidate = sys.argv[1]
+        if not candidate.startswith("-") and candidate not in known:
+            suggestion = did_you_mean(candidate, known)
+            print(f"  Unknown command: '{candidate}'")
+            if suggestion:
+                print(f"  Did you mean:    alfred {suggestion}")
+            else:
+                print("  Run: alfred --help  to see all commands.")
+            sys.exit(1)
 
     try:
-        # ── projects ─────────────────────────────────────────────────────────
+        args = parser.parse_args()
+    except SystemExit as e:
+        if e.code == 0:
+            raise  # --help / --version: propagate clean exit
+        if len(sys.argv) >= 2 and sys.argv[1] in known:
+            print(_missing_id_hint(sys.argv[1]))
+        sys.exit(1)
 
-        if args.command == "project-add":
-            add_project(conn)
+    # ── system ────────────────────────────────────────────────────────────────
+    if args.command == "init-db":
+        init_db(); print("Alfred database initialized."); return
 
-        elif args.command == "project-list":
-            list_projects(conn, status=getattr(args, "status", None),
-                          area=getattr(args, "area", None))
+    if args.command == "repair-areas":
+        fixed = repair_bad_area_values()
+        print(f"Repaired {fixed} record(s)." if fixed else "No corrupted area values found.")
+        return
 
-        elif args.command == "project-update":
-            update_project(conn, args.project_id)
+    if args.command == "area-list":
+        print("=== Standard Areas ===")
+        for area in sorted(VALID_AREAS):
+            print(f"  {area}")
+        return
 
-        elif args.command == "project-done":
-            done_project(conn, args.project_id)
+    # ── agents (no DB connection needed) ─────────────────────────────────────
+    if args.command == "agent-list":
+        list_agents(); return
+    if args.command == "agent-show":
+        show_agent(args.name); return
 
-        # ── content ──────────────────────────────────────────────────────────
+    if args.command in ("hq", "formation"):
+        from .formation import cmd_hq
+        cmd_hq(); return
 
-        elif args.command == "content-project-add":
-            add_content_project(conn)
+    if args.command == "perf":
+        cmd_perf(args); return
 
-        elif args.command == "content-project-list":
-            list_content_projects(conn)
+    # ── Ronin runtime ─────────────────────────────────────────────────────────
+    _RONIN_RT = {
+        "ronin-health":        lambda a: cmd_ronin_health(),
+        "ronin-services":      lambda a: cmd_ronin_services(),
+        "ronin-scan":          lambda a: cmd_ronin_scan(a.target, a.all_agents),
+        "ronin-timeline":      lambda a: cmd_ronin_timeline(a.agent_id, a.limit),
+        "ronin-incidents":     lambda a: cmd_ronin_incidents(a.limit),
+        "ronin-incident-show": lambda a: cmd_ronin_incident_show(a.incident_id),
+        "ronin-logs":          lambda a: cmd_ronin_logs(a.lines),
+    }
+    if args.command in _RONIN_RT:
+        _RONIN_RT[args.command](args); return
 
-        elif args.command == "content-add":
-            add_content_task(conn)
+    # ── Maya operations ───────────────────────────────────────────────────────
+    _MAYA_OPS = {
+        "maya-target":    lambda a: cmd_maya_target(),
+        "maya-set":       lambda a: cmd_maya_set(a.key, " ".join(a.value)),
+        "maya-run":       lambda a: cmd_maya_run(),
+        "maya-calls":     lambda a: cmd_maya_calls(open_only=a.open, website_only=a.website, top=a.top, by_reviews=a.reviews),
+        "maya-called":    lambda a: cmd_maya_called(a.n),
+        "maya-rotate":    lambda a: cmd_maya_rotate(),
+        "maya-db":        lambda a: cmd_maya_db(),
+        "maya-clean":     lambda a: cmd_maya_clean(),
+        "maya-reset-day": lambda a: cmd_maya_reset_day(),
+        "maya-analyze":   lambda a: cmd_maya_analyze(),
+    }
+    if args.command in _MAYA_OPS:
+        _MAYA_OPS[args.command](args); return
 
-        elif args.command == "content-list":
-            list_content_tasks(conn,
-                               status=getattr(args, "status", None),
-                               area=getattr(args, "area", None))
+    # ── Elena ─────────────────────────────────────────────────────────────────
+    if args.command == "elena-health":
+        cmd_elena_health(); return
+    if args.command == "elena-logs":
+        cmd_elena_logs(args.lines); return
 
-        elif args.command == "content-today":
-            content_today(conn)
+    # ── YouTube ───────────────────────────────────────────────────────────────
+    if args.command == "youtube-upload":
+        if not _YOUTUBE_AVAILABLE:
+            print("YouTube commands require Google auth libraries.\n  pip install google-api-python-client google-auth-oauthlib google-auth-httplib2")
+            return
+        cmd_youtube_upload(args); return
 
-        elif args.command == "content-update":
-            update_content_task(conn, args.task_id)
+    # ── Websites + Publish ────────────────────────────────────────────────────
+    _WEBSITE_CMDS = {
+        "website-init":          lambda a: cmd_website_init(a),
+        "website-build":         lambda a: cmd_website_build(a),
+        "website-preview":       lambda a: cmd_website_preview(a),
+        "website-video-publish": lambda a: cmd_website_video_publish(a),
+        "website-list":          lambda a: cmd_website_list(a),
+        "video-publish-all":     lambda a: cmd_video_publish_all(a),
+    }
+    if args.command in _WEBSITE_CMDS:
+        if not _WEBSITES_AVAILABLE:
+            print("Website commands require jinja2.\n  pip install jinja2")
+            return
+        _WEBSITE_CMDS[args.command](args); return
 
-        # ── tasks ─────────────────────────────────────────────────────────────
+    # ── Shopify ───────────────────────────────────────────────────────────────
+    _SHOPIFY_CMDS = {
+        "shopify-connect":      lambda a: cmd_shopify_connect(a),
+        "shopify-status":       lambda a: cmd_shopify_status(a),
+        "shopify-seed-store":   lambda a: cmd_shopify_seed_store(a),
+        "shopify-launch-store": lambda a: cmd_shopify_launch_store(a),
+    }
+    if args.command in _SHOPIFY_CMDS:
+        if not _SHOPIFY_AVAILABLE:
+            print("Shopify commands require 'requests'.\n  pip install requests")
+            return
+        _SHOPIFY_CMDS[args.command](args); return
 
-        elif args.command == "task-add":
-            add_task(conn)
+    # ── Notion (no DB connection needed) ─────────────────────────────────────
+    if args.command in ("notion-create", "notion-update", "notion-list",
+                        "notion-publish", "notion-platform-add", "notion-doctor",
+                        "notion-create-from-preset"):
+        if not _NOTION_AVAILABLE:
+            print("Notion commands require 'requests'. Run: pip install requests")
+            return
+        {
+            "notion-create":              cmd_content_create,
+            "notion-update":              cmd_content_update,
+            "notion-list":                cmd_content_list,
+            "notion-publish":             cmd_content_publish,
+            "notion-platform-add":        cmd_content_platform_add,
+            "notion-doctor":              cmd_content_doctor,
+            "notion-create-from-preset":  cmd_content_create_from_preset,
+        }[args.command](args)
+        return
 
-        elif args.command == "task-list":
-            list_tasks(conn,
-                       area=getattr(args, "area", None),
-                       all_tasks=getattr(args, "all_tasks", False))
+    if args.command == "notion-platforms":
+        from .notion.platforms import PLATFORMS, describe_platform
+        print("=== Platform Profiles ===\n")
+        for slug in PLATFORMS:
+            describe_platform(slug)
+            print()
+        return
 
-        elif args.command == "task-done":
-            done_task(conn, args.task_id)
+    # ── Briefings (no DB connection needed) ──────────────────────────────────
+    _BRIEFING_COMMANDS = {
+        "briefing-fetch":          cmd_briefing_fetch,
+        "briefing-rank":           cmd_briefing_rank,
+        "briefing-render":         cmd_briefing_render,
+        "briefing-send":           cmd_briefing_send,
+        "briefing-run":            cmd_briefing_run,
+        "briefing-config-show":    cmd_briefing_config_show,
+        "briefing-config-update":  cmd_briefing_config_update,
+        "briefing-track-show":     cmd_briefing_track_show,
+        "briefing-track-done":     cmd_briefing_track_done,
+        "briefing-track-enable":   cmd_briefing_track_enable,
+        "briefing-track-disable":  cmd_briefing_track_disable,
+        "briefing-book-set":       cmd_briefing_book_set,
+        "briefing-book-show":      cmd_briefing_book_show,
+    }
+    if args.command in _BRIEFING_COMMANDS:
+        if not _BRIEFINGS_AVAILABLE:
+            print("Briefing commands require the briefings subpackage.")
+            return
+        _BRIEFING_COMMANDS[args.command](args)
+        return
 
-        # ── learning ──────────────────────────────────────────────────────────
+    # ── SQLite commands (need DB connection) ──────────────────────────────────
+    conn = get_connection()
+    try:
+        if   args.command == "project-add":    add_project(conn)
+        elif args.command == "project-list":   list_projects(conn, status=getattr(args,"status",None), area=getattr(args,"area",None), tag=getattr(args,"tag",None))
+        elif args.command == "project-show":   show_project(conn, args.project_id)
+        elif args.command == "project-update": update_project(conn, args.project_id)
+        elif args.command == "project-done":   done_project(conn, args.project_id)
+        elif args.command == "project-delete": delete_project(conn, args.project_id)
 
-        elif args.command == "learning-path-add":
-            add_learning_path(conn)
+        elif args.command == "content-add":    add_content_task(conn)
+        elif args.command == "content-list":   list_content_tasks(conn, status=getattr(args,"status",None), area=getattr(args,"area",None), tag=getattr(args,"tag",None))
+        elif args.command == "content-show":   show_content_task(conn, args.task_id)
+        elif args.command == "content-today":  content_today(conn)
+        elif args.command == "content-update": update_content_task(conn, args.task_id)
+        elif args.command == "content-delete": delete_content_task(conn, args.task_id)
 
-        elif args.command == "learning-path-list":
-            list_learning_paths(conn)
+        elif args.command == "task-add":    add_task(conn)
+        elif args.command == "task-list":   list_tasks(conn, area=getattr(args,"area",None), tag=getattr(args,"tag",None), all_tasks=getattr(args,"all_tasks",False))
+        elif args.command in ("task-board", "task-active"): board_tasks(conn, area=getattr(args,"area",None), tag=getattr(args,"tag",None))
+        elif args.command == "task-show":   show_task(conn, args.task_id)
+        elif args.command == "task-update": update_task(conn, args.task_id)
+        elif args.command == "task-done":   done_task(conn, args.task_id)
+        elif args.command == "task-delete": delete_task(conn, args.task_id)
 
-        elif args.command == "learning-add":
-            add_learning_item(conn)
+        elif args.command == "learning-path-add":    add_learning_path(conn)
+        elif args.command == "learning-path-list":   list_learning_paths(conn)
+        elif args.command == "learning-path-show":   show_learning_path(conn, args.path_id)
+        elif args.command == "learning-path-update": update_learning_path(conn, args.path_id)
+        elif args.command == "learning-path-delete": delete_learning_path(conn, args.path_id)
 
-        elif args.command == "learning-list":
-            list_learning_items(conn, status=getattr(args, "status", None))
+        elif args.command == "learning-add":    add_learning_item(conn)
+        elif args.command == "learning-list":   list_learning_items(conn, status=getattr(args,"status",None))
+        elif args.command == "learning-show":   show_learning_item(conn, args.item_id)
+        elif args.command == "learning-today":  learning_today(conn)
+        elif args.command == "learning-update": update_learning_item(conn, args.item_id)
+        elif args.command == "learning-start":  start_learning_item(conn, args.item_id)
+        elif args.command == "learning-done":   done_learning_item(conn, args.item_id)
+        elif args.command == "learning-delete": delete_learning_item(conn, args.item_id)
 
-        elif args.command == "learning-today":
-            learning_today(conn)
+        elif args.command == "ronin-add":    add_ronin_upgrade(conn)
+        elif args.command == "ronin-list":   list_ronin_upgrades(conn, area=getattr(args,"area",None), status=getattr(args,"status",None), priority=getattr(args,"priority",None), tag=getattr(args,"tag",None))
+        elif args.command == "ronin-show":   show_ronin_upgrade(conn, args.upgrade_id)
+        elif args.command == "ronin-update": update_ronin_upgrade(conn, args.upgrade_id)
+        elif args.command == "ronin-done":   done_ronin_upgrade(conn, args.upgrade_id)
+        elif args.command == "ronin-delete": delete_ronin_upgrade(conn, args.upgrade_id)
 
-        elif args.command == "learning-start":
-            start_learning_item(conn, args.item_id)
+        elif args.command == "memory-link":   add_memory_link(conn)
+        elif args.command == "memory-list":   list_memory_links(conn, source=getattr(args,"source",None), area=getattr(args,"area",None), tag=getattr(args,"tag",None))
+        elif args.command == "memory-show":   show_memory_link(conn, args.link_id)
+        elif args.command == "memory-update": update_memory_link(conn, args.link_id)
+        elif args.command == "memory-delete": delete_memory_link(conn, args.link_id)
 
-        elif args.command == "learning-done":
-            done_learning_item(conn, args.item_id)
-
-        # ── ronin ─────────────────────────────────────────────────────────────
-
-        elif args.command == "ronin-add":
-            add_ronin_upgrade(conn)
-
-        elif args.command == "ronin-list":
-            list_ronin_upgrades(conn,
-                                area=getattr(args, "area", None),
-                                status=getattr(args, "status", None),
-                                priority=getattr(args, "priority", None))
-
-        elif args.command == "ronin-update":
-            update_ronin_upgrade(conn, args.upgrade_id)
-
-        elif args.command == "ronin-done":
-            done_ronin_upgrade(conn, args.upgrade_id)
-
-        # ── memory ────────────────────────────────────────────────────────────
-
-        elif args.command == "memory-link":
-            add_memory_link(conn)
-
-        elif args.command == "memory-list":
-            list_memory_links(conn,
-                              source=getattr(args, "source", None),
-                              area=getattr(args, "area", None),
-                              tag=getattr(args, "tag", None))
-
-        # ── prompts ───────────────────────────────────────────────────────────
-
-        elif args.command == "prompt-log":
-            log_prompt(conn)
-
-        elif args.command == "prompt-list":
-            list_prompts(conn,
-                         area=getattr(args, "area", None),
-                         limit=getattr(args, "limit", 20))
-
-        elif args.command == "prompt-show":
-            show_prompt(conn, args.prompt_id)
+        elif args.command == "prompt-log":    log_prompt(conn)
+        elif args.command == "prompt-list":   list_prompts(conn, area=getattr(args,"area",None), tag=getattr(args,"tag",None), limit=getattr(args,"limit",20))
+        elif args.command == "prompt-show":   show_prompt(conn, args.prompt_id)
+        elif args.command == "prompt-update": update_prompt(conn, args.prompt_id)
+        elif args.command == "prompt-delete": delete_prompt(conn, args.prompt_id)
 
     finally:
         conn.close()

@@ -1,20 +1,44 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires      = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "alfred_v1"
-version = "1.0.0"
-description = "Alfred — personal CLI orchestration system"
-readme = "README.md"
+name            = "alfred"
+version         = "1.2.0"
+description     = "Alfred — personal CLI orchestration, content ops, and Hermes-ready briefing system"
 requires-python = ">=3.11"
-dependencies = []
+dependencies    = [
+    "requests>=2.31",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-mock>=3",
+    "responses>=0.25",
+]
+briefings = [
+    "feedparser>=6.0",
+    "anthropic>=0.40",
+]
+youtube = [
+    "google-api-python-client>=2.100",
+    "google-auth-oauthlib>=1.1",
+    "google-auth-httplib2>=0.2",
+]
+websites = [
+    "jinja2>=3.1",
+]
 
 [project.scripts]
-alfred = "alfred.cli:main"
-
-[tool.setuptools]
-package-dir = {"" = "src"}
+alfred               = "alfred.cli:main"
+content-create       = "alfred.notion.entrypoints:content_create_main"
+content-update       = "alfred.notion.entrypoints:content_update_main"
+content-list         = "alfred.notion.entrypoints:content_list_main"
+content-publish      = "alfred.notion.entrypoints:content_publish_main"
+content-platform-add = "alfred.notion.entrypoints:content_platform_add_main"
+content-doctor       = "alfred.notion.entrypoints:content_doctor_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
