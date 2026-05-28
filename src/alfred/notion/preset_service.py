@@ -164,6 +164,18 @@ def create_from_preset(
     client_name  = cfg.get("client", "internal")
     final_status = cfg["_initial_status"]
 
+    # 9. Target audience (from preset config, written if Notion column exists)
+    target_audience: str | None = cfg.get("target_audience") or None
+
+    # 10. Duration target (from preset config — e.g. "8-12 min" or "30s")
+    duration_target: str | None = None
+    dtm = cfg.get("duration_target_min")
+    if dtm is not None:
+        if isinstance(dtm, str):
+            duration_target = dtm
+        elif isinstance(dtm, (int, float)):
+            duration_target = f"{dtm} min" if dtm >= 1 else f"{int(dtm * 60)}s"
+
     optional_fields: list[str] = list(cfg.get("optional_fields") or [])
 
     payload: dict[str, Any] = {
@@ -181,13 +193,21 @@ def create_from_preset(
         "source_link":   source_link,
     }
 
-    # 9. Optional contextual fields driven by the preset's optional_fields list
+    # 11. Optional contextual fields driven by the preset's optional_fields list
     if "Team(s)" in optional_fields and teams:
         payload["teams"] = teams
     if "Player(s)" in optional_fields and players:
         payload["players"] = players
     if "Platform(s)" in optional_fields and platforms:
         payload["platforms"] = platforms
+
+    # 12. Production pipeline fields — only written if the preset config provides values
+    # AND the corresponding Notion columns exist (confirmed via alfred notion-doctor).
+    # Add "Preset", "Target Audience", "Duration Target" columns in Notion to enable.
+    if target_audience:
+        payload["target_audience"] = target_audience
+    if duration_target:
+        payload["duration_target"] = duration_target
 
     # Strip None / empty so build_properties receives only real values
     payload = {k: v for k, v in payload.items() if v is not None and v != "" and v != []}

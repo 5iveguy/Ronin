@@ -129,19 +129,11 @@ def content_list(
     if preset == "high-priority":
         filter_payload = {"property": "Priority", "rich_text": {"equals": "High"}}
     elif preset == "ready-to-script":
-        print(
-            "Note: --ready-to-script is not yet wired (needs Status filter in query).\n"
-            "      Showing all records instead."
-        )
-        # filter_payload = {"property": "Status", "status": {"equals": "Researching"}}
+        filter_payload = {"property": "Status", "status": {"equals": "Ready for Revision"}}
     elif preset == "published-this-week":
-        print(
-            "Note: --published-this-week is not yet wired (needs Publish Date field).\n"
-            "      Showing all records instead."
-        )
-        # from datetime import date, timedelta
-        # week_ago = (date.today() - timedelta(days=7)).isoformat()
-        # filter_payload = {"property": "Publish Date", "date": {"on_or_after": week_ago}}
+        from datetime import date, timedelta
+        week_ago       = (date.today() - timedelta(days=7)).isoformat()
+        filter_payload = {"property": "Publish Date", "date": {"on_or_after": week_ago}}
     elif search:
         filter_payload = {"property": "Title", "title": {"contains": search}}
 
@@ -162,19 +154,9 @@ def content_publish(
     page  = resolve_record(identifier, ds_id, client)
 
     updates: dict[str, Any] = {"status": "Published"}
-    # These require adding the matching fields in Notion and uncommenting in schema.py:
-    # if publish_url:  updates["publish_url"]  = publish_url
-    # if platform:     updates["platforms"]     = [platform]
-    # if publish_date: updates["publish_date"]  = publish_date
-
-    still_needed: list[str] = []
-    if publish_url:  still_needed.append("Publish URL (url)")
-    if platform:     still_needed.append("Platform(s) (multi_select)")
-    if publish_date: still_needed.append("Publish Date (date)")
-    if still_needed:
-        print("  Note: these fields are not yet wired — add to Notion + uncomment in schema.py:")
-        for f in still_needed:
-            print(f"    - {f}")
+    if publish_url:   updates["publish_url"]  = publish_url
+    if platform:      updates["platforms"]    = [platform]
+    if publish_date:  updates["publish_date"] = publish_date
 
     properties = build_properties(updates)
     if dry_run:
@@ -301,36 +283,65 @@ def run_doctor(client: NotionClient) -> bool:
         "Priority":       "rich_text",
         "Slug / Handle":  "rich_text",
     }
-    OPTIONAL = {
-        "Status":           "status",       # Notion native Status type
-        "Client":           "select",
-        "Content Type":     "multi_select",
-        "Pillar / Theme":   "multi_select",
-        "Notes / Angle":    "rich_text",
-        "Deadline":         "date",
-        "Source Link":      "url",
-        "Team(s)":          "multi_select",
-        "Player(s)":        "multi_select",
-        "Platform(s)":      "multi_select",
-        "Short Form Angle": "multi_select",
+    OPTIONAL_CORE = {
+        "Status":               "status",       # Notion native Status type
+        "Client":               "select",
+        "Content Type":         "multi_select",
+        "Pillar / Theme":       "multi_select",
+        "Notes / Angle":        "rich_text",
+        "Deadline":             "date",
+        "Source Link":          "url",
+        "Team(s)":              "multi_select",
+        "Player(s)":            "multi_select",
+        "Platform(s)":          "multi_select",
+        "Short Form Angle":     "multi_select",
         "Shorts / Reels Hooks": "rich_text",
+    }
+    OPTIONAL_PUBLISHING = {
+        "Publish URL":          "url",
+        "Publish Date":         "date",
+        "Main Prompt – Script":   "rich_text",
+        "Main Prompt – Research": "rich_text",
+    }
+    OPTIONAL_PRODUCTION = {
+        "Preset":           "rich_text",
+        "Target Audience":  "rich_text",
+        "Duration Target":  "rich_text",
+        "Script":           "rich_text",
+        "Animaker Scenes":  "rich_text",
+        "Edit Plan":        "rich_text",
+        "Shorts Variants":  "rich_text",
     }
     for name, expected in REQUIRED.items():
         if name in props:
             actual = props[name].get("type", "?")
             icon   = "✓" if actual == expected else "⚠"
             note   = "" if actual == expected else f" (expected {expected}, got {actual})"
-            print(f"  {icon} {name:<25}: {actual}{note}")
+            print(f"  {icon} {name:<30}: {actual}{note}")
         else:
-            print(f"  ✗ {name:<25}: MISSING")
+            print(f"  ✗ {name:<30}: MISSING")
             ok = False
 
-    print("\n  Optional properties (add to Notion to unlock features):")
-    for name, expected in OPTIONAL.items():
+    print("\n  Optional — workflow & contextual (add to Notion to unlock):")
+    for name, expected in OPTIONAL_CORE.items():
         if name in props:
-            print(f"  ✓ {name:<25}: {props[name].get('type','?')}")
+            print(f"  ✓ {name:<30}: {props[name].get('type','?')}")
         else:
-            print(f"  - {name:<25}: not present")
+            print(f"  - {name:<30}: not present")
+
+    print("\n  Optional — publishing (enables notion-publish field writes):")
+    for name, expected in OPTIONAL_PUBLISHING.items():
+        if name in props:
+            print(f"  ✓ {name:<30}: {props[name].get('type','?')}")
+        else:
+            print(f"  - {name:<30}: not present")
+
+    print("\n  Optional — production pipeline (Script / Animaker / Edit / Shorts):")
+    for name, expected in OPTIONAL_PRODUCTION.items():
+        if name in props:
+            print(f"  ✓ {name:<30}: {props[name].get('type','?')}")
+        else:
+            print(f"  - {name:<30}: not present")
 
     print()
     if ok:

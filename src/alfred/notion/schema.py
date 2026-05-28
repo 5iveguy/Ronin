@@ -43,6 +43,15 @@ Content-type specific:
   Podcast / Show        → rich_text
   Guest(s)              → rich_text
 
+Production pipeline (add to Notion to unlock — see notion-doctor):
+  Preset             → rich_text      (preset used to create, e.g. basketball)
+  Target Audience    → rich_text      (Hermes enrichment target)
+  Duration Target    → rich_text      (e.g. "8-12 min")
+  Script             → rich_text      (Claude-generated script)
+  Animaker Scenes    → rich_text      (scene breakdown for Animaker)
+  Edit Plan          → rich_text      (Canva/Vizard edit notes)
+  Shorts Variants    → rich_text      (short-form angles from main content)
+
 DESIGN RULE
 -----------
 Every property that Alfred reads or writes must be declared here.
@@ -54,6 +63,7 @@ from typing import Any
 
 
 PROP = {
+    # Core
     "title":            "Title",
     "idea_name":        "Idea Name",
     "series_format":    "Series / Format",
@@ -66,20 +76,31 @@ PROP = {
     "notes":            "Notes / Angle",
     "deadline":         "Deadline",
     "source_link":      "Source Link",
+    # Contextual
     "teams":            "Team(s)",
     "players":          "Player(s)",
     "platforms":        "Platform(s)",
     "short_form_angle": "Short Form Angle",
     "hooks":            "Shorts / Reels Hooks",
+    # Publishing
     "publish_url":      "Publish URL",
     "publish_date":     "Publish Date",
     "script_prompt":    "Main Prompt – Script",
     "research_prompt":  "Main Prompt – Research",
+    # Content-type specific
     "movie_franchise":  "Movie / Franchise",
     "tv_show":          "TV Show",
     "season_episode":   "Season / Episode",
     "podcast_show":     "Podcast / Show",
     "guests":           "Guest(s)",
+    # Production pipeline (add columns in Notion; alfred notion-doctor will confirm)
+    "preset":           "Preset",
+    "target_audience":  "Target Audience",
+    "duration_target":  "Duration Target",
+    "script":           "Script",
+    "animaker_scenes":  "Animaker Scenes",
+    "edit_plan":        "Edit Plan",
+    "shorts_variants":  "Shorts Variants",
 }
 
 PROP_TYPE: dict[str, str] = {
@@ -109,11 +130,18 @@ PROP_TYPE: dict[str, str] = {
     "season_episode":   "rich_text",
     "podcast_show":     "rich_text",
     "guests":           "rich_text",
+    "preset":           "rich_text",
+    "target_audience":  "rich_text",
+    "duration_target":  "rich_text",
+    "script":           "rich_text",
+    "animaker_scenes":  "rich_text",
+    "edit_plan":        "rich_text",
+    "shorts_variants":  "rich_text",
 }
 
+# Target state flow: Idea → Ready for Revision → Scripted → In Production → Published
 WORKFLOW_STATUSES = (
-    "Idea", "Researching", "Scripting",
-    "Recording", "Editing", "Scheduled", "Published",
+    "Idea", "Ready for Revision", "Scripted", "In Production", "Published",
 )
 
 

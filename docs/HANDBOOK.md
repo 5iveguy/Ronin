@@ -207,8 +207,10 @@ All tables use **soft delete** (`is_deleted = 0`). Nothing is ever physically re
 
 ```
 projects         — name, area, tags, status, priority, pinned, description, notes
-tasks            — project_id, title, area, tags, status, priority, pinned, due_date, done_at, notes
-content_tasks    — title, type, status, priority, due_date, published_date, notes
+tasks            — project_id, title, area, tags, status, priority, pinned,
+                   due_date (canonical: deadline), done_at, notes
+content_tasks    — title, type, status, priority,
+                   due_date (canonical: deadline), published_date, notes
 learning_paths   — name, description, status, priority, pinned
 learning_items   — path_id, topic, resource_url, status, priority, notes, completed_at
 ronin_upgrades   — area, tags, title, priority, pinned, status, next_action, notes
@@ -218,6 +220,16 @@ prompt_runs      — label, area, tags, prompt_text, output_notes, tool, priorit
 content_projects — [legacy data only] table retained for existing linked records;
                    no active CLI commands; use projects table for new initiatives
 ```
+
+**Canonical workflow vocabulary:**
+
+| Term | Meaning | Display label |
+|------|---------|---------------|
+| `status` | current execution state | Status |
+| `deadline` | must-finish-by date | Deadline |
+| `scheduled` | planned execution window | Scheduled *(roadmap)* |
+
+DB column `due_date` stores the `deadline` value. User-facing prompts and show output use "Deadline".
 
 **Status values:**
 
@@ -424,8 +436,8 @@ alfred task-add
 alfred task-list   [--area ops] [--tag X] [--all]   # linear list — stable columns, state label
 alfred task-board  [--area ops] [--tag X]            # grouped board: OPEN / IN PROGRESS / WAITING / BLOCKED
 alfred task-active [--area ops] [--tag X]            # alias for task-board
-alfred task-show   <id>                              # full detail with SHA256 fingerprint
-alfred task-update <id>
+alfred task-show   <id>                              # full detail — status, deadline, fingerprint
+alfred task-update <id>                              # fields: title, area, tags, priority, status, deadline
 alfred task-done   <id>
 alfred task-delete <id>
 ```
@@ -867,9 +879,24 @@ Ronin services:
 
 Manages the content pipeline through the Notion API.  
 **Requires:** `pip install requests`  
-**Env vars needed:** `NOTION_TOKEN`, `NOTION_DATABASE_ID`
+**Env vars needed:** `NOTION_TOKEN`, `NOTION_DATA_SOURCE_ID` (or `NOTION_DATABASE_ID` as fallback)
 
-Notion schema has **26 active fields** in `notion/schema.py`, including: title, idea_name, series, status, priority, platform, slug, publish_url, publish_date, script_prompt, research_prompt, movie_franchise, tv_show, season_episode, podcast_show, guests, and more. All fields are live — no commented-out future schema.
+Notion schema has **33 registered fields** in `notion/schema.py`. Core fields are live on create; production pipeline fields (Script, Animaker Scenes, Edit Plan, Shorts Variants) require the matching columns to be added in Notion first — run `alfred notion-doctor` to verify.
+
+### Content pipeline workflow
+
+```
+Idea → Ready for Revision → Scripted → In Production → Published
+ ↑            ↑                ↑              ↑
+ Alfred    Hermes enrich    Claude gen    Animaker/Canva/Vizard
+ creates   + status bump    + script      execute from field values
+```
+
+- **Idea**: Created by `alfred notion-create-from-preset`. Status = Idea.
+- **Ready for Revision**: Hermes enriches (audience, duration, angle). Human reviews.
+- **Scripted**: Claude generates script, Animaker scene plan, Edit Plan, Shorts variants.
+- **In Production**: Content is being produced in Animaker, Canva, or Vizard.
+- **Published**: Live. `alfred notion-publish` writes publish URL and date.
 
 ### Via `alfred` CLI (notion-* namespace)
 
@@ -881,8 +908,13 @@ alfred notion-publish <identifier> [--url X] [--platform X] [--date X]
 alfred notion-platform-add <identifier> --platform <platform>
 alfred notion-doctor [--verbose]
 alfred notion-platforms
-alfred notion-create-from-preset --preset <name>
+alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--priority X]
 ```
+
+**Filter flags for `notion-list`:**
+- `--high-priority` — Priority = High
+- `--ready-to-script` — Status = Ready for Revision (enriched by Hermes, awaiting script)
+- `--published-this-week` — Publish Date in the last 7 days
 
 ### Via standalone console scripts
 
@@ -897,18 +929,53 @@ content-doctor
 
 ### Presets (from `data/config/hermes.yaml`)
 
-| Preset | Type | Series |
-|--------|------|--------|
-| basketball | YouTube Long | Hot Take |
-| movies | YouTube Long | Review |
-| tv | YouTube Long | Recap |
-| podcasts | Podcast Episode | Discussion |
-| short-form | TikTok / IG Reel | Short Form |
+| Preset | Type | Series | Priority |
+|--------|------|--------|----------|
+| basketball | YouTube Long | Hot Take | High |
+| movies | YouTube Long | Review | Medium |
+| tv | YouTube Long | Recap | Medium |
+| podcasts | Podcast Episode | Discussion | Medium |
+| short-form | TikTok / IG Reel | Short Form | Medium |
 
 ```bash
 alfred notion-create-from-preset --preset basketball --title "LeBron's Legacy"
 alfred notion-create-from-preset --preset movies --title "Dune 3 Review" --priority High
+alfred notion-create-from-preset --preset short-form --title "Quick take on X" --platform TikTok
 ```
+
+### Production pipeline fields (add to Notion to unlock)
+
+These fields are registered in `schema.py` and Hermes/Claude write to them. Add each as a **Text** (`rich_text`) column in Notion, then confirm with `alfred notion-doctor`.
+
+| Notion column | Alfred key | Written by | Use |
+|---------------|-----------|------------|-----|
+| Preset | preset | (future) | tracks which preset was used |
+| Target Audience | target_audience | Hermes | enrichment target |
+| Duration Target | duration_target | Hermes | e.g. "8-12 min" |
+| Script | script | Claude | full production script |
+| Animaker Scenes | animaker_scenes | Claude | scene breakdown for Animaker |
+| Edit Plan | edit_plan | Claude | Canva/layout edit notes |
+| Shorts Variants | shorts_variants | Claude | short-form hook/angle variants |
+
+### Hermes orchestration config
+
+Hermes reads `data/config/hermes.yaml` → `hermes:` block for its workflow automation:
+
+```yaml
+hermes:
+  workflow:
+    pickup_status:    "Idea"              # Hermes picks up rows here
+    enrich_to_status: "Ready for Revision"
+    generate_to_status: "Scripted"
+    production_status: "In Production"
+  enrichment_fields: [target_audience, duration_target, notes, pillar_theme]
+  generation_fields: [script, animaker_scenes, edit_plan, shorts_variants]
+```
+
+To enable `target_audience` / `duration_target` writes on `notion-create-from-preset`:
+1. Add "Target Audience" and "Duration Target" columns in Notion (type: Text)
+2. Run `alfred notion-doctor` to confirm columns exist
+3. Uncomment the `target_audience` / `duration_target_min` lines in the preset config in `hermes.yaml`
 
 ---
 
