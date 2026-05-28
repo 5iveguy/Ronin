@@ -143,7 +143,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("area-list",    help="List standard area slugs")
     sub.add_parser("repair-areas", help="Fix corrupted multi-word area values")
     sub.add_parser("hq",           help="Command center — morning opener (all agents + GOTHAM STATE)")
-    sub.add_parser("formation",    help="[alias: hq] Command center dashboard")
 
     # ── projects ──────────────────────────────────────────────────────────────
     sub.add_parser("project-add", help="Add a new project")
@@ -568,8 +567,8 @@ def main() -> None:
     if args.command == "agent-show":
         show_agent(args.name); return
 
-    if args.command in ("hq", "formation"):
-        from .formation import cmd_hq
+    if args.command == "hq":
+        from .hq import cmd_hq
         cmd_hq(); return
 
     if args.command == "perf":

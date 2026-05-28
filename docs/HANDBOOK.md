@@ -63,7 +63,6 @@ alfred project-list  # overview layer — projects with task progress
 alfred task-list     # execution layer — linear task list, stable columns
 alfred task-board    # execution layer — grouped board (OPEN / IN PROGRESS / WAITING / BLOCKED)
 alfred task-active   # alias for task-board
-alfred formation     # backward-compatible alias for alfred hq
 ```
 
 ---
@@ -79,7 +78,7 @@ alfred-v1/
 │   ├── cli.py                      # ALL commands registered here — single entry point
 │   ├── db.py                       # Schema, get_connection(), init_db(), db_hash()
 │   ├── helpers.py                  # ask(), VALID_AREAS, urgency_score(), record_hash()
-│   ├── formation.py                # cmd_hq() — command center dashboard (read-only); cmd_formation alias
+│   ├── hq.py                       # cmd_hq() — command center dashboard (read-only)
 │   │
 │   ├── projects.py                 # project-* commands (SQLite)
 │   ├── tasks.py                    # task-* commands (SQLite)
@@ -188,7 +187,7 @@ alfred-v1/
 | `memory.py` | Reference links (Notion, Obsidian, web) | SQLite `memory_links` |
 | `prompts.py` | Prompt run log | SQLite `prompt_runs` |
 | `agents.py` | Agent registry viewer | `data/config/agents.yaml` |
-| `formation.py` | Command center dashboard | Read-only: all agents + Alfred DB |
+| `hq.py` | Command center dashboard | Read-only: all agents + Alfred DB |
 | `maya_ops.py` | Lead engine control | Maya's `data/leads.json`, `config/business.json` |
 | `elena_ops.py` | SMS booking agent visibility | `elena_agent1.0/elena_leads.json` (read-only) |
 | `ronin_runtime.py` | Security scanner runtime | Ronin DB + systemd + CLI |
@@ -411,7 +410,6 @@ Implementation: `record_hash(fields: dict)` and `db_hash()` in `helpers.py` / `d
 
 ```bash
 alfred hq                # command center / morning opener — all agents + GOTHAM STATE
-alfred formation         # backward-compatible alias for alfred hq
 alfred init-db           # initialize / migrate database — prints SHA256 on completion
 alfred area-list         # print valid area slugs
 alfred repair-areas      # fix corrupted multi-word area values
@@ -627,8 +625,6 @@ alfred shopify-launch-store [--force]
 
 `alfred hq` is the **morning opener** — a read-only dashboard aggregating live status from every layer of the stack. Run it first, before opening tasks or checking anything else.
 
-`alfred formation` is a backward-compatible alias.
-
 ```
 ==================================================
   ALFRED HQ  //  2026-05-27
@@ -664,7 +660,7 @@ alfred shopify-launch-store [--force]
 - **Maya** = lead engine, generates outbound opportunities.
 - **Elena** = booking layer, converts inbound SMS leads.
 
-`formation.py` reads data directly (JSON files, Ronin SQLite, Alfred SQLite, subprocess). It never modifies any data.
+`hq.py` reads data directly (JSON files, Ronin SQLite, Alfred SQLite, subprocess). It never modifies any data.
 
 ---
 

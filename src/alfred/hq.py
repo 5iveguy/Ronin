@@ -1,5 +1,5 @@
 """
-formation.py — Alfred command center / morning opener.
+hq.py — Alfred command center / morning opener (alfred hq).
 
 Aggregates status from all agents and Alfred's own DB into a single
 operational view. Read-only — never modifies any data.
@@ -216,6 +216,3 @@ def cmd_hq() -> None:
     print(f"\n  GOTHAM STATE: {state} — {reason}")
     print(f"{bar}\n")
 
-
-# backward-compatible alias
-cmd_formation = cmd_hq
