@@ -38,14 +38,15 @@ def add_content_task(conn: sqlite3.Connection) -> None:
     content_type = ask("Type", "video")
     print(f"  Statuses: {', '.join(sorted(VALID_STATUSES))}")
     status   = ask("Status", "idea")
-    priority = ask_priority("medium")
-    due_date = ask("Deadline (YYYY-MM-DD, blank for none)", "")
-    notes    = ask_multiline("Notes")
+    priority  = ask_priority("medium")
+    scheduled = ask("Scheduled (YYYY-MM-DD, blank for none)", "")
+    due_date  = ask("Deadline (YYYY-MM-DD, blank for none)", "")
+    notes     = ask_multiline("Notes")
     conn.execute(
         """INSERT INTO content_tasks
-           (content_project_id, title, type, status, priority, due_date, notes)
-           VALUES (NULL, ?, ?, ?, ?, ?, ?)""",
-        (title, content_type or None, status, priority, due_date or None, notes or None),
+           (content_project_id, title, type, status, priority, scheduled, due_date, notes)
+           VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)""",
+        (title, content_type or None, status, priority, scheduled or None, due_date or None, notes or None),
     )
     conn.commit()
     print(f"Content task '{title}' added.")
@@ -96,8 +97,9 @@ def list_content_tasks(
 
 def show_content_task(conn: sqlite3.Connection, task_id: int) -> None:
     row = conn.execute(
-        """SELECT ct.id, ct.title, ct.type, ct.status, ct.priority, ct.due_date,
-                  ct.published_date, ct.notes, ct.created_at, ct.updated_at,
+        """SELECT ct.id, ct.title, ct.type, ct.status, ct.priority,
+                  ct.scheduled, ct.due_date, ct.published_date, ct.notes,
+                  ct.created_at, ct.updated_at,
                   cp.title as project_title, cp.area, cp.tags as project_tags
            FROM content_tasks ct
            LEFT JOIN content_projects cp ON ct.content_project_id = cp.id
@@ -113,6 +115,8 @@ def show_content_task(conn: sqlite3.Connection, task_id: int) -> None:
     print(f"  Area      : {row['area'] or '—'}")
     print(f"  Priority  : {row['priority'] or 'medium'}")
     print(f"  Status    : {row['status']}")
+    if row["scheduled"]:
+        print(f"  Scheduled : {row['scheduled']}")
     if row["due_date"]:
         print(f"  Deadline  : {row['due_date']}")
     if row["published_date"]:
@@ -153,7 +157,7 @@ def content_today(conn: sqlite3.Connection) -> None:
 
 def update_content_task(conn: sqlite3.Connection, task_id: int) -> None:
     row = conn.execute(
-        "SELECT id, title, type, status, priority, due_date, notes FROM content_tasks WHERE id=? AND is_deleted=0",
+        "SELECT id, title, type, status, priority, scheduled, due_date, notes FROM content_tasks WHERE id=? AND is_deleted=0",
         (task_id,),
     ).fetchone()
     if not row:
@@ -161,18 +165,20 @@ def update_content_task(conn: sqlite3.Connection, task_id: int) -> None:
         return
     print(f"=== Update Content Task [{row['id']}]: {row['title']} ===")
     print_summary([
-        ("Priority", row["priority"] or "medium"),
-        ("Status",   row["status"]),
-        ("Type",     row["type"] or ""),
-        ("Deadline", row["due_date"] or ""),
-        ("Title",    row["title"]),
-        ("Notes",    row["notes"] or ""),
+        ("Priority",  row["priority"] or "medium"),
+        ("Status",    row["status"]),
+        ("Scheduled", row["scheduled"] or ""),
+        ("Deadline",  row["due_date"] or ""),
+        ("Type",      row["type"] or ""),
+        ("Title",     row["title"]),
+        ("Notes",     row["notes"] or ""),
     ])
     new_priority = ask_priority(row["priority"] or "medium")
     print(f"  Statuses: {', '.join(sorted(VALID_STATUSES))}")
     new_status = ask("  Status", row["status"])
     print(f"  Types: {', '.join(sorted(VALID_TYPES))}")
     new_type   = ask("  Type",   row["type"] or "video")
+    new_sched  = ask_clearable("  Scheduled (YYYY-MM-DD)", row["scheduled"] or "")
     new_due    = ask_clearable("  Deadline (YYYY-MM-DD)", row["due_date"] or "")
     new_title  = ask("  Title",  row["title"])
     new_notes = (
@@ -188,11 +194,11 @@ def update_content_task(conn: sqlite3.Connection, task_id: int) -> None:
         published_date = date.today().strftime("%Y-%m-%d")
     conn.execute(
         """UPDATE content_tasks
-           SET title=?, type=?, status=?, priority=?, due_date=?, notes=?,
+           SET title=?, type=?, status=?, priority=?, scheduled=?, due_date=?, notes=?,
                published_date=COALESCE(?, published_date), updated_at=CURRENT_TIMESTAMP
            WHERE id=?""",
         (new_title, new_type or None, new_status, new_priority,
-         new_due or None, new_notes or None, published_date, task_id),
+         new_sched or None, new_due or None, new_notes or None, published_date, task_id),
     )
     conn.commit()
     print("Content task updated.")

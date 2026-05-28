@@ -76,7 +76,7 @@ Two feature areas landed together: **agent inventory** (read-only view of `agent
 agents:
   <name>:
     path: "/absolute/path/to/agent"
-    type: "cli | lead-engine | content | assistant | security | ..."
+    type: "cli | lead-engine | booking | assistant | security | ..."
     services:            # optional — only for agents with systemd units
       <label>: "<unit-name>.service"
 ```
@@ -121,13 +121,17 @@ alfred notion-list --limit 5
 
 - `_service_status()` calls `systemctl is-active` — this is read-only but requires systemd. On non-systemd hosts it returns `"unknown"` gracefully.
 - `agent-show` does not deep-inspect the agent's code or config — it only checks if the path exists and is a directory.
-- `--ready-to-script` and `--published-this-week` in `notion-list` are not yet wired to Notion filters. They print a note and return all records.
-- `--url`, `--platform`, `--date` in `notion-publish` are accepted but not written to Notion (fields not yet in schema). The command prints a note for each.
+- `notion-platform-add` is **v1 plan-only** — prints a platform adaptation plan but does not write to Notion. See `content_platform_add()` in `service.py` for the V2 path.
+
+**Notion filters and publish flags — current status (as of v1.2):**
+
+- `--ready-to-script` in `notion-list` **is wired** — filters by `Status = "Ready for Revision"` via the Notion API. Requires the `Status` field to exist in Notion.
+- `--published-this-week` in `notion-list` **is wired** — filters by `Publish Date ≥ 7 days ago`. Requires the `Publish Date` field in Notion.
+- `--url`, `--platform`, `--date` in `notion-publish` **are wired** — all three fields are registered in `schema.py` and passed to `client.update_page()`. They write only if the matching Notion columns (`Publish URL`, `Publish Date`, `Platform(s)`) exist. Run `alfred notion-doctor` to verify your Notion database has these columns.
 
 ---
 
 ## Safe Next Steps
 
-- Wire `--ready-to-script` in `content_list()`: add a Status filter using `{"property": "Status", "status": {"equals": "Ready for Revision"}}`.
-- Add a `Platform Executions` sub-database in Notion and update `content_platform_add()` in `service.py`.
-- Add `Publish URL`, `Platform(s)`, and `Publish Date` fields to the Notion database, uncomment the lines in `content_publish()`, and remove the `still_needed` notes.
+- Add a `Platform Executions` sub-database in Notion and update `content_platform_add()` in `service.py` to enable `notion-platform-add` writes (V2).
+- Run `alfred notion-doctor` to verify which optional fields are present before using `notion-publish --url/--platform/--date` in production.

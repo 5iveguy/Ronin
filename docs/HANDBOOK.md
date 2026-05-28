@@ -1,5 +1,6 @@
 # Alfred v1 — Operations Handbook
 
+> Version: 1.2 — 2026-05-27  
 > Personal CLI orchestration system. Projects, tasks, content, learning, prompts,
 > agent visibility, lead ops, briefings, websites, and Shopify — all from one entry point.
 >
@@ -205,11 +206,11 @@ alfred-v1/
 All tables use **soft delete** (`is_deleted = 0`). Nothing is ever physically removed.
 
 ```
-projects         — name, area, tags, status, priority, pinned, description, notes
+projects         — name, area, tags, status, priority, pinned, scheduled, description, notes
 tasks            — project_id, title, area, tags, status, priority, pinned,
-                   due_date (canonical: deadline), done_at, notes
+                   scheduled, due_date (canonical: deadline), done_at, notes
 content_tasks    — title, type, status, priority,
-                   due_date (canonical: deadline), published_date, notes
+                   scheduled, due_date (canonical: deadline), published_date, notes
 learning_paths   — name, description, status, priority, pinned
 learning_items   — path_id, topic, resource_url, status, priority, notes, completed_at
 ronin_upgrades   — area, tags, title, priority, pinned, status, next_action, notes
@@ -226,9 +227,10 @@ content_projects — [legacy data only] table retained for existing linked recor
 |------|---------|---------------|
 | `status` | current execution state | Status |
 | `deadline` | must-finish-by date | Deadline |
-| `scheduled` | planned execution window | Scheduled *(roadmap)* |
+| `scheduled` | planned execution window | Scheduled |
 
 DB column `due_date` stores the `deadline` value. User-facing prompts and show output use "Deadline".
+DB column `scheduled` stores the `scheduled` value (available on `tasks`, `projects`, `content_tasks`).
 
 **Status values:**
 
@@ -242,6 +244,17 @@ DB column `due_date` stores the `deadline` value. User-facing prompts and show o
 
 Run `alfred init-db` once on a fresh install. Safe to re-run — idempotent. Prints SHA256 of the DB file on completion.  
 Run `alfred repair-areas` if area fields contain multiple space-separated slugs.
+
+**Two separate content status systems — no automatic sync:**
+
+Alfred has two independent status systems for content. They serve different purposes and do not sync automatically:
+
+| System | Table/surface | Status values | Managed by |
+|--------|--------------|--------------|------------|
+| SQLite content pipeline | `content_tasks` | `idea / scripted / filmed / edited / scheduled / published` | `alfred content-*` commands |
+| Notion content pipeline | Notion DB (via `content_tasks` Status field) | `Idea / Ready for Revision / Scripted / In Production / Published` | `alfred notion-*` commands, Hermes |
+
+If you update status in SQLite via `alfred content-update`, it does **not** update Notion, and vice versa. These are parallel tracking surfaces — use the one appropriate to your current workflow. Use `alfred notion-*` for the Hermes-integrated production pipeline; use `alfred content-*` for local SQLite artifact tracking.
 
 ---
 
@@ -421,8 +434,8 @@ alfred perf              # benchmark key commands and report grades — shows DB
 ```bash
 alfred project-add
 alfred project-list [--area ops] [--tag content] [--status active|paused|done|archived]
-alfred project-show   <id>      # includes SHA256 fingerprint
-alfred project-update <id>
+alfred project-show   <id>      # includes scheduled, SHA256 fingerprint
+alfred project-update <id>      # fields: name, area, tags, priority, status, scheduled
 alfred project-done   <id>
 alfred project-delete <id>
 ```
@@ -434,8 +447,8 @@ alfred task-add
 alfred task-list   [--area ops] [--tag X] [--all]   # linear list — stable columns, state label
 alfred task-board  [--area ops] [--tag X]            # grouped board: OPEN / IN PROGRESS / WAITING / BLOCKED
 alfred task-active [--area ops] [--tag X]            # alias for task-board
-alfred task-show   <id>                              # full detail — status, deadline, fingerprint
-alfred task-update <id>                              # fields: title, area, tags, priority, status, deadline
+alfred task-show   <id>                              # full detail — status, scheduled, deadline, fingerprint
+alfred task-update <id>                              # fields: title, area, tags, priority, status, scheduled, deadline
 alfred task-done   <id>
 alfred task-delete <id>
 ```
@@ -462,8 +475,8 @@ Link content items to projects via tags rather than a separate project hierarchy
 # Content pipeline items / episodes
 alfred content-add
 alfred content-list [--area X] [--status X]
-alfred content-show   <id>
-alfred content-update <id>
+alfred content-show   <id>      # includes scheduled, deadline
+alfred content-update <id>      # fields: title, type, status, priority, scheduled, deadline
 alfred content-delete <id>
 ```
 
@@ -590,7 +603,7 @@ alfred notion-create [title] [--series X] [--priority X] [--platform X] [--slug 
 alfred notion-update <identifier> [--title X] [--series X] [--priority X] [--slug X]
 alfred notion-list [--search X] [--high-priority] [--ready-to-script] [--published-this-week] [--limit 50]
 alfred notion-publish <identifier> [--url X] [--platform X] [--date X]
-alfred notion-platform-add <identifier> --platform <platform>
+alfred notion-platform-add <identifier> --platform <platform>    # [v1 — plan only, no Notion write]
 alfred notion-doctor [--verbose]
 alfred notion-platforms
 alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--priority X]
@@ -615,8 +628,8 @@ alfred video-publish-all <file> --title "X" --project <slug> [--notion-id X]
 ```bash
 alfred shopify-connect [--shop-domain X] [--access-token X]
 alfred shopify-status
-alfred shopify-seed-store
-alfred shopify-launch-store [--force]
+alfred shopify-seed-store [--force]
+alfred shopify-launch-store
 ```
 
 ---
@@ -672,7 +685,7 @@ Configured in `data/config/agents.yaml`.
 |-------|------|------|---------|
 | alfred | cli | `/home/admin/alfred-v1` | This system |
 | maya | lead-engine | `/home/admin/agents/maya_agent1.0` | Lead scraper + call ops |
-| elena | content | `/home/admin/agents/elena_agent1.0` | SMS booking automation |
+| elena | booking | `/home/admin/agents/elena_agent1.0` | SMS booking automation |
 | ava | assistant | `/home/admin/agents/ava_agent1.0` | General assistant |
 | ronin | security | `/home/admin/ronin` | Security monitor + scanner |
 
@@ -772,7 +785,9 @@ Edit `data/sources/youtube_channels.yaml` for YouTube channels.
 
 Maya is the lead scraper. Alfred wraps it without importing its internals.
 
-**Note:** Maya's config cleaner strips `state` and `zip` from `business.json` on each `maya-run`. Re-set these with `alfred maya-set` after a run if needed.
+> **⚠ Known behavior — state and zip are stripped on every scraper run:**  
+> Maya's native `load_business()` normalizes `business.json` to `{industry, city, limit}` on every call. This means `state` and `zip` values written by `alfred maya-set` are silently removed whenever `alfred maya-run` executes.  
+> **Workaround:** Re-run `alfred maya-set state X` and `alfred maya-set zip X` after each `maya-run` if you need them for the next scrape target.
 
 ### Target configuration
 
@@ -901,7 +916,7 @@ alfred notion-create [title] [--series X] [--priority X] [--platform X] [--slug 
 alfred notion-update <identifier> [--title X] [--series X] [--priority X] [--slug X]
 alfred notion-list [--search X] [--high-priority] [--ready-to-script] [--published-this-week] [--limit 50]
 alfred notion-publish <identifier> [--url X] [--platform X] [--date X]
-alfred notion-platform-add <identifier> --platform <platform>
+alfred notion-platform-add <identifier> --platform <platform>    # [v1 — plan only, no Notion write]
 alfred notion-doctor [--verbose]
 alfred notion-platforms
 alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--priority X]
@@ -912,6 +927,12 @@ alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--
 - `--ready-to-script` — Status = Ready for Revision (enriched by Hermes, awaiting script)
 - `--published-this-week` — Publish Date in the last 7 days
 
+**`notion-publish` field write dependency:**  
+`--url`, `--platform`, and `--date` write to Notion only if the matching columns (`Publish URL`, `Platform(s)`, `Publish Date`) exist in your database. Run `alfred notion-doctor` to verify before relying on these in production.
+
+**`notion-platform-add` — v1 limitation:**  
+Prints a platform adaptation plan but does not write to Notion. To enable writes, add a Platform Executions sub-database in Notion and update `content_platform_add()` in `notion/service.py`.
+
 ### Via standalone console scripts
 
 ```bash
@@ -919,7 +940,7 @@ content-create [title]
 content-update <identifier>
 content-list
 content-publish <identifier>
-content-platform-add <identifier>
+content-platform-add <identifier>          # [v1 — plan only, no Notion write]
 content-doctor
 ```
 
@@ -964,6 +985,7 @@ hermes:
     enrich_to_status: "Ready for Revision"
     generate_to_status: "Scripted"
     production_status: "In Production"
+    done_status:      "Published"         # terminal state
   enrichment_fields: [target_audience, duration_target, notes, pillar_theme]
   generation_fields: [script, animaker_scenes, edit_plan, shorts_variants]
 ```
@@ -1026,8 +1048,8 @@ Store credentials saved to project config.
 ```bash
 alfred shopify-connect --shop-domain your-store.myshopify.com --access-token shpat_...
 alfred shopify-status
-alfred shopify-seed-store                      # write data/shopify/seed.json scaffold
-alfred shopify-launch-store [--force]          # push seed.json products + pages to store
+alfred shopify-seed-store [--force]            # write data/shopify/seed.json scaffold (--force to overwrite)
+alfred shopify-launch-store                    # push seed.json products + pages to store
 ```
 
 ---

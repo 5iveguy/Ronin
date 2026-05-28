@@ -87,3 +87,31 @@ def test_content_task_not_found(conn, capsys):
     update_content_task(conn, 9999)
     out = capsys.readouterr().out
     assert "not found" in out
+
+
+def test_content_task_scheduled_column_exists(conn):
+    tid = _insert_content_task(conn, title="Scheduled column test")
+    row = conn.execute("SELECT scheduled FROM content_tasks WHERE id = ?", (tid,)).fetchone()
+    assert row["scheduled"] is None
+
+
+def test_content_task_with_scheduled_date(conn):
+    conn.execute(
+        "INSERT INTO content_tasks (title, scheduled) VALUES (?, ?)",
+        ("Scheduled content", "2026-06-15"),
+    )
+    conn.commit()
+    row = conn.execute("SELECT scheduled FROM content_tasks WHERE title = 'Scheduled content'").fetchone()
+    assert row["scheduled"] == "2026-06-15"
+
+
+def test_content_scheduled_status_vs_scheduled_date(conn):
+    """status='scheduled' (pipeline state) and scheduled column (date) are independent."""
+    conn.execute(
+        "INSERT INTO content_tasks (title, status, scheduled) VALUES (?, ?, ?)",
+        ("Ready to post", "scheduled", "2026-06-20"),
+    )
+    conn.commit()
+    row = conn.execute("SELECT status, scheduled FROM content_tasks WHERE title = 'Ready to post'").fetchone()
+    assert row["status"]    == "scheduled"
+    assert row["scheduled"] == "2026-06-20"

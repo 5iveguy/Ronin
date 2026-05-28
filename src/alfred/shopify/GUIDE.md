@@ -19,9 +19,10 @@ Credentials are saved to `data/credentials/shopify.json` (chmod 600, never commi
 ## Commands
 
 ```bash
-alfred shopify-status          # verify connection, show store info
-alfred shopify-seed-store      # write data/shopify/seed.json scaffold
-alfred shopify-launch-store    # push products + pages from seed.json to Shopify
+alfred shopify-status              # verify connection, show store info
+alfred shopify-seed-store          # write data/shopify/seed.json scaffold
+alfred shopify-seed-store --force  # overwrite existing seed.json
+alfred shopify-launch-store        # push products + pages from seed.json to Shopify
 ```
 
 ## Seed workflow

@@ -117,7 +117,7 @@ def list_projects(
 
 def show_project(conn: sqlite3.Connection, project_id: int) -> None:
     row = conn.execute(
-        """SELECT id, name, area, tags, status, priority, pinned,
+        """SELECT id, name, area, tags, status, priority, pinned, scheduled,
                   description, notes, created_at, updated_at
            FROM projects WHERE id = ? AND is_deleted = 0""",
         (project_id,),
@@ -133,6 +133,8 @@ def show_project(conn: sqlite3.Connection, project_id: int) -> None:
     if format_tags(row["tags"]):
         print(f"  Tags        : {format_tags(row['tags'])}")
     print(f"  Status      : {row['status']}")
+    if row["scheduled"]:
+        print(f"  Scheduled   : {row['scheduled']}")
     print(f"  Priority    : {row['priority'] or 'medium'}")
     if row["description"]:
         print(f"  Description : {row['description']}")
@@ -146,7 +148,7 @@ def show_project(conn: sqlite3.Connection, project_id: int) -> None:
 
 def update_project(conn: sqlite3.Connection, project_id: int) -> None:
     row = conn.execute(
-        """SELECT id, name, area, tags, status, priority, pinned, description, notes
+        """SELECT id, name, area, tags, status, priority, pinned, scheduled, description, notes
            FROM projects WHERE id = ? AND is_deleted = 0""",
         (project_id,),
     ).fetchone()
@@ -158,6 +160,7 @@ def update_project(conn: sqlite3.Connection, project_id: int) -> None:
         ("Pinned",      "yes" if row["pinned"] else "no"),
         ("Priority",    row["priority"] or "medium"),
         ("Status",      row["status"]),
+        ("Scheduled",   row["scheduled"] or ""),
         ("Area",        row["area"] or ""),
         ("Tags",        format_tags(row["tags"])),
         ("Name",        row["name"]),
@@ -168,6 +171,7 @@ def update_project(conn: sqlite3.Connection, project_id: int) -> None:
     new_pinned      = ask_pinned(bool(row["pinned"]))
     new_priority    = ask_priority(row["priority"] or "medium")
     new_status      = ask("  Status",      row["status"])
+    new_sched       = ask_clearable("  Scheduled (YYYY-MM-DD)", row["scheduled"] or "")
     new_area        = ask_area(row["area"] or "ops")
     new_tags        = ask_tags(row["tags"] or "")
     new_name        = ask("  Name",        row["name"])
@@ -183,11 +187,11 @@ def update_project(conn: sqlite3.Connection, project_id: int) -> None:
     conn.execute(
         """UPDATE projects
            SET name=?, area=?, tags=?, status=?, priority=?, pinned=?,
-               description=?, notes=?, updated_at=CURRENT_TIMESTAMP
+               scheduled=?, description=?, notes=?, updated_at=CURRENT_TIMESTAMP
            WHERE id=?""",
         (new_name, new_area or None, new_tags or None, new_status,
          new_priority, 1 if new_pinned else 0,
-         new_description or None, new_notes or None, project_id),
+         new_sched or None, new_description or None, new_notes or None, project_id),
     )
     conn.commit()
     print("Project updated.")

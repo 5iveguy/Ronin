@@ -79,7 +79,7 @@ def content_list_main() -> None:
             "List and filter your Notion content pipeline.\n\n"
             "Presets:\n"
             "  --high-priority       Priority=High\n"
-            "  --ready-to-script     Status=Researching (requires Status field)\n"
+            "  --ready-to-script     Status=Ready for Revision (requires Status field)\n"
             "  --published-this-week Publish Date in last 7 days (requires Publish Date field)"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -116,7 +116,11 @@ def content_platform_add_main() -> None:
     p = argparse.ArgumentParser(
         prog="content-platform-add",
         description=(
-            "Adapt an existing content idea for a different platform.\n\n"
+            "Show a platform adaptation plan for an existing content idea.\n\n"
+            "[v1 — plan only, no Notion write]\n"
+            "Prints the platform profile and adaptation guidance. Does not modify Notion.\n"
+            "To enable Notion writes, add a Platform Executions database and update\n"
+            "content_platform_add() in notion/service.py.\n\n"
             "IDENTIFIER can be a page ID, exact slug, or title fragment.\n\n"
             f"Valid platforms: {PLATFORMS_DISPLAY}"
         ),

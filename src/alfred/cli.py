@@ -279,7 +279,8 @@ def build_parser() -> argparse.ArgumentParser:
     _np.add_argument("--verbose", action="store_true")
     _np.add_argument("--open",    action="store_true")
 
-    _npa = sub.add_parser("notion-platform-add", help="[Notion] Platform adaptation")
+    _npa = sub.add_parser("notion-platform-add",
+                          help="[Notion] Show platform adaptation plan [v1 — plan only, no Notion write]")
     _npa.add_argument("identifier")
     _npa.add_argument("--platform", required=True)
     _npa.add_argument("--dry-run", dest="dry_run", action="store_true")
@@ -469,10 +470,11 @@ def build_parser() -> argparse.ArgumentParser:
     shc.add_argument("--access-token", dest="access_token", default=None, help="shpat_... admin token")
 
     sub.add_parser("shopify-status",       help="[Shopify] Show connected store info")
-    sub.add_parser("shopify-seed-store",   help="[Shopify] Write data/shopify/seed.json scaffold")
 
-    sls = sub.add_parser("shopify-launch-store", help="[Shopify] Push seed.json products + pages to store")
-    sls.add_argument("--force", action="store_true", help="Overwrite existing seed file")
+    sss = sub.add_parser("shopify-seed-store", help="[Shopify] Write data/shopify/seed.json scaffold")
+    sss.add_argument("--force", action="store_true", help="Overwrite existing seed file")
+
+    sub.add_parser("shopify-launch-store", help="[Shopify] Push seed.json products + pages to store")
 
     return parser
 

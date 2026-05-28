@@ -70,6 +70,13 @@ _PRIORITY_TABLES = [
     "ronin_upgrades",   # already has priority column — migrate_db skips safely
 ]
 
+# scheduled: TEXT (YYYY-MM-DD) — planned execution window; distinct from due_date (deadline)
+_SCHEDULED_TABLES = [
+    "projects",
+    "tasks",
+    "content_tasks",
+]
+
 
 def db_hash() -> str:
     """Return SHA256 hex digest of the current database file, or empty string if not found."""
@@ -134,6 +141,14 @@ def migrate_db() -> None:
             }
             if "priority" not in cols:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN priority TEXT DEFAULT 'medium'")
+
+        for table in _SCHEDULED_TABLES:
+            cols = {
+                row[1]
+                for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if "scheduled" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN scheduled TEXT")
 
         conn.commit()
 
@@ -218,6 +233,7 @@ def init_db() -> None:
                 status      TEXT DEFAULT 'active',
                 priority    TEXT DEFAULT 'medium',
                 pinned      INTEGER DEFAULT 0,
+                scheduled   TEXT,
                 description TEXT,
                 notes       TEXT,
                 is_deleted  INTEGER DEFAULT 0,
@@ -252,6 +268,7 @@ def init_db() -> None:
                 type                TEXT,
                 status              TEXT DEFAULT 'idea',
                 priority            TEXT DEFAULT 'medium',
+                scheduled           TEXT,
                 due_date            TEXT,
                 published_date      TEXT,
                 notes               TEXT,
@@ -272,6 +289,7 @@ def init_db() -> None:
                 status      TEXT DEFAULT 'open',
                 priority    TEXT DEFAULT 'medium',
                 pinned      INTEGER DEFAULT 0,
+                scheduled   TEXT,
                 due_date    TEXT,
                 done_at     TEXT,
                 notes       TEXT,

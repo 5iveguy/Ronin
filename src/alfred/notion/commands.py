@@ -124,15 +124,24 @@ def cmd_content_publish(args: Any) -> None:
     identifier = args.identifier
     print(f"\n  Resolving : {identifier}")
 
+    publish_url  = getattr(args, "url",      None)
+    platform     = getattr(args, "platform", None)
+    publish_date = getattr(args, "date",     None)
+
     result = content_publish(
         client=client, identifier=identifier,
-        publish_url=getattr(args, "url",      None),
-        platform=   getattr(args, "platform", None),
-        publish_date=getattr(args, "date",    None),
+        publish_url=publish_url,
+        platform=platform,
+        publish_date=publish_date,
         dry_run=args.dry_run,
     )
     if result and not args.dry_run:
-        print("\n  ✓ Written : Status → Published")
+        written = ["Status → Published"]
+        if publish_url:   written.append(f"Publish URL → {publish_url}")
+        if platform:      written.append(f"Platform → {platform}")
+        if publish_date:  written.append(f"Publish Date → {publish_date}")
+        print(f"\n  ✓ Written : {' | '.join(written)}")
+        print("  Note: URL/Platform/Date writes require matching Notion columns — run notion-doctor to verify.")
         print_record(result)
         if getattr(args, "open", False):
             open_url(page_url(result))

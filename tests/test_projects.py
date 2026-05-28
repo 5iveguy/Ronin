@@ -69,3 +69,19 @@ def test_multiple_areas(conn):
     rows = conn.execute("SELECT area FROM projects").fetchall()
     areas = {r["area"] for r in rows}
     assert areas == {"alfred", "basketball", "noah-knight", "ronin", "learning", "ops"}
+
+
+def test_project_scheduled_column_exists(conn):
+    pid = _insert_project(conn, name="Scheduled column test")
+    row = conn.execute("SELECT scheduled FROM projects WHERE id = ?", (pid,)).fetchone()
+    assert row["scheduled"] is None
+
+
+def test_project_with_scheduled_date(conn):
+    conn.execute(
+        "INSERT INTO projects (name, scheduled) VALUES (?, ?)",
+        ("Planned Project", "2026-07-01"),
+    )
+    conn.commit()
+    row = conn.execute("SELECT scheduled FROM projects WHERE name = 'Planned Project'").fetchone()
+    assert row["scheduled"] == "2026-07-01"

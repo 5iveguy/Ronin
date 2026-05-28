@@ -101,9 +101,9 @@ def resolve_preset(preset: str) -> dict[str, Any]:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _auto_slug(text: str) -> str:
-    """Uppercase slug: non-alphanumeric → dash, compressed, trimmed, max 80 chars."""
-    text = text.upper()
-    text = re.sub(r"[^A-Z0-9]+", "-", text)
+    """Lowercase slug: non-alphanumeric → dash, compressed, trimmed, max 80 chars."""
+    text = text.lower()
+    text = re.sub(r"[^a-z0-9]+", "-", text)
     text = re.sub(r"-+", "-", text)
     return text.strip("-")[:80]
 

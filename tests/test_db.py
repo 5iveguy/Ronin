@@ -50,6 +50,7 @@ def test_tasks_schema(conn):
         for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
     }
     assert "project_id" in cols
+    assert "scheduled" in cols
     assert "due_date" in cols
     assert "done_at" in cols
     assert "status" in cols
@@ -100,3 +101,13 @@ def test_default_ronin_upgrade_status(conn):
     ).fetchone()
     assert row["status"] == "idea"
     assert row["priority"] == "medium"
+
+
+def test_projects_scheduled_column(conn):
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
+    assert "scheduled" in cols
+
+
+def test_content_tasks_scheduled_column(conn):
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(content_tasks)").fetchall()}
+    assert "scheduled" in cols

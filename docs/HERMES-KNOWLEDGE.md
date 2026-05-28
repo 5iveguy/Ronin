@@ -211,3 +211,59 @@ I don't know yet:
 Next drills:
 - After a change, verify code path, help text, visible output, and one edge case
 - Refine a tiny final-pass checklist after each use
+
+## Skill: Hermes — Content Pipeline
+Last updated: 2026-05-27
+
+Context:
+Understanding and operating the Hermes-integrated Notion content pipeline.
+Hermes is the orchestration and enrichment layer — it reads Alfred config,
+enriches content metadata, and moves records through the production lifecycle.
+
+I can do confidently:
+- Create content ideas using presets: `alfred notion-create-from-preset --preset basketball --title X`
+- List and filter the Notion pipeline: `alfred notion-list --high-priority`, `--ready-to-script`, `--published-this-week`
+- Mark content published: `alfred notion-publish <id> --url X --platform X --date X`
+- Verify Notion setup: `alfred notion-doctor`
+- Understand the lifecycle: Idea → Ready for Revision → Scripted → In Production → Published
+- Read and edit `data/config/hermes.yaml` for preset and workflow config
+
+I'm 50/50 on:
+- Adding a new preset to `hermes.yaml` without breaking existing ones
+- Understanding exactly which Notion columns must exist for which writes to succeed
+- The difference between SQLite `content_tasks` statuses and Notion pipeline statuses in practice
+- When to use `notion-create` vs `notion-create-from-preset`
+
+I don't know yet:
+- The full Hermes agent integration model (how an external Hermes agent calls Alfred commands)
+- How `generation_fields` (script, animaker_scenes, edit_plan, shorts_variants) are populated in practice
+- How to wire a new automation step into the Hermes workflow config
+- The V2 path for `notion-platform-add` (Platform Executions sub-database)
+
+Next drills:
+- Create one content idea end-to-end: `notion-create-from-preset` → `notion-list --ready-to-script` → `notion-publish`
+- Run `alfred notion-doctor` and verify each optional production pipeline field
+- Add a new preset to `hermes.yaml` and test with `--dry-run`
+- Explain what happens at each lifecycle stage and which command moves a record forward
+
+## Skill: Staleness Discipline
+Last updated: 2026-05-27
+
+Context:
+Keeping knowledge, docs, and debug notes accurate over time.
+
+I can do confidently:
+- Recognize when a "Known Limitations" section might be stale after code changes
+- Check actual code behavior before trusting docs
+- Update docs when behavior changes
+
+I'm 50/50 on:
+- Building a habit of checking debug docs after each feature implementation
+- Knowing which docs to update and in what order
+
+I don't know yet:
+- A reliable checklist for "docs to touch whenever I ship a feature"
+
+Next drills:
+- After every Notion command change: verify `debugging/agents-and-notion.md` Known Limitations
+- After every DB change: update `docs/schema.md` and `tests/conftest.py`

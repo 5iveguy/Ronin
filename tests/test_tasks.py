@@ -65,3 +65,30 @@ def test_task_area_filter(conn):
     titles = [r["title"] for r in rows]
     assert "Alfred task" in titles
     assert "Basketball task" not in titles
+
+
+def test_task_scheduled_column_exists(conn):
+    tid = _insert_task(conn, title="Scheduled column test")
+    row = conn.execute("SELECT scheduled FROM tasks WHERE id = ?", (tid,)).fetchone()
+    assert row["scheduled"] is None
+
+
+def test_task_with_scheduled_date(conn):
+    conn.execute(
+        "INSERT INTO tasks (title, scheduled) VALUES (?, ?)",
+        ("Planned task", "2026-06-01"),
+    )
+    conn.commit()
+    row = conn.execute("SELECT scheduled FROM tasks WHERE title = 'Planned task'").fetchone()
+    assert row["scheduled"] == "2026-06-01"
+
+
+def test_task_scheduled_independent_of_due_date(conn):
+    conn.execute(
+        "INSERT INTO tasks (title, scheduled, due_date) VALUES (?, ?, ?)",
+        ("Both dates", "2026-06-01", "2026-06-30"),
+    )
+    conn.commit()
+    row = conn.execute("SELECT scheduled, due_date FROM tasks WHERE title = 'Both dates'").fetchone()
+    assert row["scheduled"] == "2026-06-01"
+    assert row["due_date"]   == "2026-06-30"

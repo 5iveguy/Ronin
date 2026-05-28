@@ -115,7 +115,8 @@ def add_task(conn: sqlite3.Connection) -> None:
     tags     = ask_tags("")
     priority = ask_priority("medium")
     pinned   = ask_pinned(False)
-    due_date = ask("Deadline (YYYY-MM-DD, blank for none)", "")
+    scheduled = ask("Scheduled (YYYY-MM-DD, blank for none)", "")
+    due_date  = ask("Deadline (YYYY-MM-DD, blank for none)", "")
     notes    = ask_multiline("Notes")
     project_id: int | None = None
     p = ask("Project ID (blank for none)", "")
@@ -123,10 +124,10 @@ def add_task(conn: sqlite3.Connection) -> None:
         project_id = int(p)
     conn.execute(
         """INSERT INTO tasks
-           (project_id, title, area, tags, status, priority, pinned, due_date, notes)
-           VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)""",
+           (project_id, title, area, tags, status, priority, pinned, scheduled, due_date, notes)
+           VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)""",
         (project_id, title, area or None, tags or None,
-         priority, 1 if pinned else 0, due_date or None, notes or None),
+         priority, 1 if pinned else 0, scheduled or None, due_date or None, notes or None),
     )
     conn.commit()
     print(f"Task added: {title}")
@@ -142,7 +143,7 @@ def list_tasks(
     today = date.today().strftime("%Y-%m-%d")
     query = """
         SELECT t.id, t.title, t.area, t.tags, t.status, t.priority, t.pinned,
-               t.due_date, t.notes, p.name as project_name
+               t.scheduled, t.due_date, t.notes, p.name as project_name
         FROM tasks t LEFT JOIN projects p ON t.project_id = p.id
         WHERE 1=1"""
     params: list = []
@@ -178,7 +179,7 @@ def board_tasks(
     today = date.today().strftime("%Y-%m-%d")
     query = """
         SELECT t.id, t.title, t.area, t.tags, t.status, t.priority, t.pinned,
-               t.due_date, t.notes, p.name as project_name
+               t.scheduled, t.due_date, t.notes, p.name as project_name
         FROM tasks t LEFT JOIN projects p ON t.project_id = p.id
         WHERE t.status = 'open' AND t.is_deleted = 0"""
     params: list = []
@@ -222,7 +223,7 @@ def board_tasks(
 def show_task(conn: sqlite3.Connection, task_id: int) -> None:
     row = conn.execute(
         """SELECT t.id, t.title, t.area, t.tags, t.status, t.priority, t.pinned,
-                  t.due_date, t.done_at, t.notes, t.created_at, p.name as project_name
+                  t.scheduled, t.due_date, t.done_at, t.notes, t.created_at, p.name as project_name
            FROM tasks t LEFT JOIN projects p ON t.project_id = p.id
            WHERE t.id=? AND t.is_deleted=0""",
         (task_id,),
@@ -239,6 +240,8 @@ def show_task(conn: sqlite3.Connection, task_id: int) -> None:
         print(f"  Tags     : {format_tags(row['tags'])}")
     print(f"  Priority : {row['priority'] or 'medium'}")
     print(f"  Status   : {row['status']}")
+    if row["scheduled"]:
+        print(f"  Scheduled: {row['scheduled']}")
     if row["due_date"]:
         print(f"  Deadline : {row['due_date']}")
     if row["done_at"]:
@@ -254,7 +257,7 @@ def show_task(conn: sqlite3.Connection, task_id: int) -> None:
 
 def update_task(conn: sqlite3.Connection, task_id: int) -> None:
     row = conn.execute(
-        """SELECT id, title, area, tags, status, priority, pinned, due_date, notes
+        """SELECT id, title, area, tags, status, priority, pinned, scheduled, due_date, notes
            FROM tasks WHERE id=? AND is_deleted=0""",
         (task_id,),
     ).fetchone()
@@ -263,21 +266,23 @@ def update_task(conn: sqlite3.Connection, task_id: int) -> None:
         return
     print(f"=== Update Task [{row['id']}]: {row['title']} ===")
     print_summary([
-        ("Pinned",   "yes" if row["pinned"] else "no"),
-        ("Priority", row["priority"] or "medium"),
-        ("Status",   row["status"]),
-        ("Area",     row["area"] or ""),
-        ("Tags",     format_tags(row["tags"])),
-        ("Deadline", row["due_date"] or ""),
-        ("Title",    row["title"]),
-        ("Notes",    row["notes"] or ""),
+        ("Pinned",    "yes" if row["pinned"] else "no"),
+        ("Priority",  row["priority"] or "medium"),
+        ("Status",    row["status"]),
+        ("Scheduled", row["scheduled"] or ""),
+        ("Deadline",  row["due_date"] or ""),
+        ("Area",      row["area"] or ""),
+        ("Tags",      format_tags(row["tags"])),
+        ("Title",     row["title"]),
+        ("Notes",     row["notes"] or ""),
     ])
     new_pinned   = ask_pinned(bool(row["pinned"]))
     new_priority = ask_priority(row["priority"] or "medium")
     new_status   = ask("  Status (open/done)", row["status"])
+    new_sched    = ask_clearable("  Scheduled (YYYY-MM-DD)", row["scheduled"] or "")
+    new_due      = ask_clearable("  Deadline (YYYY-MM-DD)", row["due_date"] or "")
     new_area     = ask_area(row["area"] or "ops")
     new_tags     = ask_tags(row["tags"] or "")
-    new_due      = ask_clearable("  Deadline (YYYY-MM-DD)", row["due_date"] or "")
     new_title    = ask("  Title", row["title"])
     new_notes = (
         ask_multiline("Notes")
@@ -293,11 +298,11 @@ def update_task(conn: sqlite3.Connection, task_id: int) -> None:
     conn.execute(
         """UPDATE tasks
            SET title=?, area=?, tags=?, status=?, priority=?, pinned=?,
-               due_date=?, notes=?, done_at=COALESCE(done_at, ?)
+               scheduled=?, due_date=?, notes=?, done_at=COALESCE(done_at, ?)
            WHERE id=?""",
         (new_title, new_area or None, new_tags or None, new_status,
          new_priority, 1 if new_pinned else 0,
-         new_due or None, new_notes or None, done_at, task_id),
+         new_sched or None, new_due or None, new_notes or None, done_at, task_id),
     )
     conn.commit()
     print("Task updated.")
