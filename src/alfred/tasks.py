@@ -115,7 +115,7 @@ def add_task(conn: sqlite3.Connection) -> None:
     tags     = ask_tags("")
     priority = ask_priority("medium")
     pinned   = ask_pinned(False)
-    due_date = ask("Due date (YYYY-MM-DD, blank for none)", "")
+    due_date = ask("Deadline (YYYY-MM-DD, blank for none)", "")
     notes    = ask_multiline("Notes")
     project_id: int | None = None
     p = ask("Project ID (blank for none)", "")
@@ -240,7 +240,7 @@ def show_task(conn: sqlite3.Connection, task_id: int) -> None:
     print(f"  Priority : {row['priority'] or 'medium'}")
     print(f"  Status   : {row['status']}")
     if row["due_date"]:
-        print(f"  Due      : {row['due_date']}")
+        print(f"  Deadline : {row['due_date']}")
     if row["done_at"]:
         print(f"  Done     : {row['done_at']}")
     if row["project_name"]:
@@ -268,7 +268,7 @@ def update_task(conn: sqlite3.Connection, task_id: int) -> None:
         ("Status",   row["status"]),
         ("Area",     row["area"] or ""),
         ("Tags",     format_tags(row["tags"])),
-        ("Due date", row["due_date"] or ""),
+        ("Deadline", row["due_date"] or ""),
         ("Title",    row["title"]),
         ("Notes",    row["notes"] or ""),
     ])
@@ -277,7 +277,7 @@ def update_task(conn: sqlite3.Connection, task_id: int) -> None:
     new_status   = ask("  Status (open/done)", row["status"])
     new_area     = ask_area(row["area"] or "ops")
     new_tags     = ask_tags(row["tags"] or "")
-    new_due      = ask_clearable("  Due date (YYYY-MM-DD)", row["due_date"] or "")
+    new_due      = ask_clearable("  Deadline (YYYY-MM-DD)", row["due_date"] or "")
     new_title    = ask("  Title", row["title"])
     new_notes = (
         ask_multiline("Notes")

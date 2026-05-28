@@ -39,7 +39,7 @@ def add_content_task(conn: sqlite3.Connection) -> None:
     print(f"  Statuses: {', '.join(sorted(VALID_STATUSES))}")
     status   = ask("Status", "idea")
     priority = ask_priority("medium")
-    due_date = ask("Due date (YYYY-MM-DD, blank for none)", "")
+    due_date = ask("Deadline (YYYY-MM-DD, blank for none)", "")
     notes    = ask_multiline("Notes")
     conn.execute(
         """INSERT INTO content_tasks
@@ -114,7 +114,7 @@ def show_content_task(conn: sqlite3.Connection, task_id: int) -> None:
     print(f"  Priority  : {row['priority'] or 'medium'}")
     print(f"  Status    : {row['status']}")
     if row["due_date"]:
-        print(f"  Due       : {row['due_date']}")
+        print(f"  Deadline  : {row['due_date']}")
     if row["published_date"]:
         print(f"  Published : {row['published_date']}")
     if row["project_title"]:
@@ -164,7 +164,7 @@ def update_content_task(conn: sqlite3.Connection, task_id: int) -> None:
         ("Priority", row["priority"] or "medium"),
         ("Status",   row["status"]),
         ("Type",     row["type"] or ""),
-        ("Due date", row["due_date"] or ""),
+        ("Deadline", row["due_date"] or ""),
         ("Title",    row["title"]),
         ("Notes",    row["notes"] or ""),
     ])
@@ -173,7 +173,7 @@ def update_content_task(conn: sqlite3.Connection, task_id: int) -> None:
     new_status = ask("  Status", row["status"])
     print(f"  Types: {', '.join(sorted(VALID_TYPES))}")
     new_type   = ask("  Type",   row["type"] or "video")
-    new_due    = ask_clearable("  Due date (YYYY-MM-DD)", row["due_date"] or "")
+    new_due    = ask_clearable("  Deadline (YYYY-MM-DD)", row["due_date"] or "")
     new_title  = ask("  Title",  row["title"])
     new_notes = (
         ask_multiline("Notes")
