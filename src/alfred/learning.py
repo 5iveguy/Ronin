@@ -101,7 +101,9 @@ def show_learning_path(conn: sqlite3.Connection, path_id: int) -> None:
     print(f"  Progress : {progress} items done")
     if row["description"]:
         print(f"  Desc     : {row['description']}")
-    print(f"\n  Created  : {_ts(row['created_at'])}")
+    fp = record_hash({"id": row["id"], "name": row["name"], "created_at": row["created_at"]})
+    print(f"\n  Created     : {_ts(row['created_at'])}")
+    print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
     items = conn.execute(
         "SELECT id, topic, status, priority FROM learning_items WHERE path_id=? AND is_deleted=0 ORDER BY status ASC, created_at ASC",
         (path_id,),
@@ -111,8 +113,6 @@ def show_learning_path(conn: sqlite3.Connection, path_id: int) -> None:
         for item in items:
             pri_tag = f" [{item['priority']}]" if item["priority"] != "medium" else ""
             print(f"    [{item['id']}]{pri_tag} {item['topic']} ({item['status']})")
-    fp = record_hash({"id": row["id"], "name": row["name"], "created_at": row["created_at"]})
-    print(f"\n  Fingerprint : {fp[:24]}…{fp[-8:]}")
 
 
 def update_learning_path(conn: sqlite3.Connection, path_id: int) -> None:
@@ -241,19 +241,19 @@ def show_learning_item(conn: sqlite3.Connection, item_id: int) -> None:
         return
     print(f"=== Learning Item [{row['id']}] ===")
     print(f"  Topic    : {row['topic']}")
-    print(f"  Priority : {row['priority'] or 'medium'}")
     print(f"  Status   : {row['status']}")
+    print(f"  Priority : {row['priority'] or 'medium'}")
     if row["path_name"]:
         print(f"  Path     : {row['path_name']}")
     if row["resource_url"]:
         print(f"  Resource : {row['resource_url']}")
-    if row["notes"]:
-        print(f"\n  Notes:\n{_indent(row['notes'])}")
-    fp = record_hash({"id": row["id"], "topic": row["topic"], "created_at": row["created_at"], "notes": row["notes"]})
+    fp = record_hash({"id": row["id"], "topic": row["topic"], "status": row["status"], "created_at": row["created_at"], "notes": row["notes"]})
     print(f"\n  Created     : {_ts(row['created_at'])}")
     if row["completed_at"]:
         print(f"  Completed   : {row['completed_at']}")
     print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
+    if row["notes"]:
+        print(f"\n  Notes:\n{_indent(row['notes'])}")
 
 
 def learning_today(conn: sqlite3.Connection) -> None:

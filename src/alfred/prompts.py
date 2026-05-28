@@ -102,6 +102,8 @@ def show_prompt(conn: sqlite3.Connection, prompt_id: int) -> None:
     print(f"  Priority : {row['priority'] or 'medium'}")
     print(f"  Tool     : {row['tool'] or '—'}")
     print(f"  Logged   : {row['created_at'][:10] if row['created_at'] else '—'}")
+    fp = record_hash({"id": row["id"], "label": row["label"], "created_at": row["created_at"], "prompt_text": row["prompt_text"]})
+    print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
     if row["prompt_text"]:
         print("\n  --- Prompt ---")
         for line in row["prompt_text"].splitlines():
@@ -110,8 +112,6 @@ def show_prompt(conn: sqlite3.Connection, prompt_id: int) -> None:
         print("\n  --- Output notes ---")
         for line in row["output_notes"].splitlines():
             print(f"  {line}")
-    fp = record_hash({"id": row["id"], "label": row["label"], "created_at": row["created_at"], "prompt_text": row["prompt_text"]})
-    print(f"\n  Fingerprint : {fp[:24]}…{fp[-8:]}")
 
 
 def update_prompt(conn: sqlite3.Connection, prompt_id: int) -> None:

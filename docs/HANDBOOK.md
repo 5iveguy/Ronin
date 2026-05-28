@@ -395,13 +395,23 @@ Implementation: `DELEGATION_TAG = "alfred"` in `helpers.py`. `format_tags_displa
 
 Alfred builds SHA256 into the interface to reinforce security habits at the terminal level.
 
-**Record fingerprints** — every `show` command prints a truncated SHA256 of key fields (id + title/name + updated_at + notes):
+**Record fingerprints** — every `show` command prints a truncated SHA256 of key identity + state fields:
+
+| Entity | Fingerprint fields |
+|---|---|
+| project | id, name, updated_at, notes |
+| task | id, title, **status**, created_at, notes |
+| content task | id, title, **status**, created_at, notes |
+| learning item | id, topic, **status**, created_at, notes |
+| learning path | id, name, created_at |
+| memory link | id, label, created_at, notes |
+| prompt | id, label, created_at, prompt_text |
 
 ```
 Fingerprint : a3f9c12b847e1d20f6ab…8bc14e97
 ```
 
-Use these to detect silent tampering — if a record's fingerprint changes unexpectedly, something touched it outside of Alfred.
+Status is included in task, content-task, and learning-item fingerprints so that state transitions (open → done, idea → published, todo → done) are always captured. If a record's fingerprint changes unexpectedly, something touched it outside of Alfred.
 
 **DB file hash** — printed by `alfred init-db` and `alfred perf`:
 
@@ -409,7 +419,7 @@ Use these to detect silent tampering — if a record's fingerprint changes unexp
 db  7e926930d7323085…80bb8147  /home/admin/alfred-v1/data/alfred.db
 ```
 
-Also shown in the `alfred hq` dashboard footer. Bookmark or log the hash after major changes to establish a baseline.
+Also shown in the `alfred hq` dashboard footer and in `alfred ronin status`. Bookmark or log the hash after major changes to establish a baseline.
 
 Implementation: `record_hash(fields: dict)` and `db_hash()` in `helpers.py` / `db.py`.
 
@@ -525,9 +535,11 @@ alfred prompt-delete <id>
 ### Agents
 
 ```bash
-alfred agent-list              # list agents from agents.yaml
-alfred agent-show <name>       # e.g. alfred agent-show maya
+alfred agent-list              # list agents from agents.yaml (includes last scan date and trust level per agent)
+alfred agent-show <name>       # detail view: type, path, services, Ronin scan history
 ```
+
+`agent-show` pulls Ronin scan_history records for the agent's path and reports scan count, last scan timestamp, action, and trust level — giving real scan visibility without faking data.
 
 ### Ronin — Cybersecurity Runtime
 
@@ -536,7 +548,7 @@ Ronin = Personal Integrity & Operational Monitoring System. The Operator decides
 ```bash
 alfred ronin scan [target] [--all-agents]  # scan path or agent (e.g. alfred, maya, /some/path)
 alfred ronin approve <target>              # approve a path in the Ronin baseline
-alfred ronin status                        # posture: services, CLI, DB, baseline, mode
+alfred ronin status                        # posture dashboard: services, incidents, scans, baseline hash, GOTHAM verdict
 alfred ronin lockdown                      # engage lockdown mode
 alfred ronin safe-mode                     # engage safe mode
 alfred ronin resume                        # resume normal operations
@@ -859,7 +871,7 @@ alfred ronin scan --all-agents            # scan all agents from agents.yaml
 
 alfred ronin approve <target>             # approve a path in the baseline
 
-alfred ronin status                        # posture: services, CLI, DB, baseline
+alfred ronin status                        # posture dashboard (see below)
 alfred ronin lockdown                      # engage lockdown mode
 alfred ronin safe-mode                     # engage safe mode
 alfred ronin resume                        # resume normal operations
@@ -867,16 +879,68 @@ alfred ronin resume                        # resume normal operations
 alfred ronin rebuild-baseline             # rebuild the integrity baseline
 
 alfred ronin timeline [agent_id] [--limit 20]
-alfred ronin incidents [--limit 20]
+alfred ronin incidents [--limit 20]        # list with severity breakdown header
 alfred ronin incident <incident_id>
 alfred ronin logs [--lines 50]
 ```
+
+**`alfred ronin status` — posture dashboard:**
+
+```
+════════════════════════════════════════════════════════
+  RONIN STATUS  //  Personal Integrity & Monitoring
+════════════════════════════════════════════════════════
+
+  Runtime paths
+    ✓ Root      : /home/admin/ronin
+    ✓ CLI       : /usr/local/bin/ronin
+    ✓ DB        : /home/admin/ronin/db/ronin_history.db
+    ✓ Baseline  : /home/admin/ronin/security/ronin_baseline.json
+    Baseline entries  : 142
+    Baseline SHA256   : 7e926930d7323085…80bb8147
+
+  Alfred DB
+    ✓ /home/admin/alfred-v1/data/alfred.db
+    SHA256  : a3f9c12b847e1d…8bc14e97
+
+  Services
+    ✓ ronin.service              [monitor]  port=5002  active
+    ✗ ronin-web.service          [web    ]  port=5003  inactive
+
+  Incidents
+    Total      : 58
+    Open high  : 34
+    Open med   : 24
+    Open total : 58
+    Latest     : 2026-03-30T22:11  [MEDIUM]  file.scan | /tmp/ronin_uploads/freeze.py
+
+  Events
+    Total scans  : 43025
+    DB events    : 65
+    Last scan    : 2026-03-30T15:11:29
+    Path         : /tmp/ronin_uploads/freeze.py
+    Action       : ALLOW  trust=75  [MEDIUM]
+
+  ────────────────────────────────────────────────────
+  POSTURE: RED — 34 high-severity incidents open
+  ────────────────────────────────────────────────────
+```
+
+**POSTURE ladder:**
+
+| State | Condition |
+|---|---|
+| `RED` | Ronin monitor offline OR high-severity open incidents |
+| `ELEVATED` | Medium-severity open incidents (no high) |
+| `WATCH` | Last scan trust level below HIGH/TRUSTED |
+| `CLEAR` | Service up, no open incidents, last scan trusted |
 
 Ronin services:
 - `ronin.service` — monitor daemon (port 5002)
 - `ronin-web.service` — web dashboard (port 5003)
 - CLI at `/usr/local/bin/ronin`
 - DB at `/home/admin/ronin/db/ronin_history.db`
+- Baseline at `/home/admin/ronin/security/ronin_baseline.json`
 
 Actionable security upgrades go in tasks under `area=ronin`.
 
@@ -1119,11 +1183,12 @@ alfred task-board --tag client:drake    # board filtered to a client
 ### Security posture check (Ronin)
 
 ```bash
-alfred hq                               # GOTHAM STATE + Ronin incident count
-alfred ronin status                     # posture: CLI, DB, baseline, services
-alfred ronin incidents                  # any new incidents
+alfred hq                               # GOTHAM STATE + Ronin incident count + last scan date
+alfred ronin status                     # full posture dashboard: services, incidents, scans, baseline hash, Alfred DB SHA256, POSTURE verdict
+alfred ronin incidents                  # incident list with severity breakdown (open HIGH / open MED / open total)
 alfred ronin scan alfred                # scan this repo
 alfred ronin scan --all-agents          # scan entire agent fleet
+alfred agent-show ronin                 # show Ronin agent detail with Ronin scan history
 ```
 
 ### Lead session (Maya)

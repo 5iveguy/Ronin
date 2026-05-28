@@ -235,24 +235,24 @@ def show_task(conn: sqlite3.Connection, task_id: int) -> None:
     if row["pinned"]:
         print("  📌 PINNED")
     print(f"  Task     : {row['title']}")
-    print(f"  Area     : {row['area'] or '—'}")
-    if format_tags(row["tags"]):
-        print(f"  Tags     : {format_tags(row['tags'])}")
-    print(f"  Priority : {row['priority'] or 'medium'}")
     print(f"  Status   : {row['status']}")
     if row["scheduled"]:
         print(f"  Scheduled: {row['scheduled']}")
     if row["due_date"]:
         print(f"  Deadline : {row['due_date']}")
-    if row["done_at"]:
-        print(f"  Done     : {row['done_at']}")
+    print(f"  Priority : {row['priority'] or 'medium'}")
+    print(f"  Area     : {row['area'] or '—'}")
+    if format_tags(row["tags"]):
+        print(f"  Tags     : {format_tags(row['tags'])}")
     if row["project_name"]:
         print(f"  Project  : {row['project_name']}")
-    if row["notes"]:
-        print(f"\n  Notes:\n{_indent(row['notes'])}")
-    fp = record_hash({"id": row["id"], "title": row["title"], "created_at": row["created_at"], "notes": row["notes"]})
+    if row["done_at"]:
+        print(f"  Done     : {row['done_at']}")
+    fp = record_hash({"id": row["id"], "title": row["title"], "status": row["status"], "created_at": row["created_at"], "notes": row["notes"]})
     print(f"\n  Created     : {_ts(row['created_at'])}")
     print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
+    if row["notes"]:
+        print(f"\n  Notes:\n{_indent(row['notes'])}")
 
 
 def update_task(conn: sqlite3.Connection, task_id: int) -> None:

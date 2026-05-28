@@ -122,15 +122,15 @@ def show_memory_link(conn: sqlite3.Connection, link_id: int) -> None:
     print(f"  Label      : {row['label']}")
     print(f"  URL / Path : {row['url_or_path']}")
     print(f"  Source     : {row['source'] or '—'}")
+    print(f"  Priority   : {row['priority'] or 'medium'}")
     print(f"  Area       : {row['area'] or '—'}")
     if format_tags(row["tags"]):
         print(f"  Tags       : {format_tags(row['tags'])}")
-    print(f"  Priority   : {row['priority'] or 'medium'}")
-    if row["notes"]:
-        print(f"\n  Notes:\n{_indent(row['notes'])}")
     fp = record_hash({"id": row["id"], "label": row["label"], "created_at": row["created_at"], "notes": row["notes"]})
     print(f"\n  Created     : {_ts(row['created_at'])}")
     print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
+    if row["notes"]:
+        print(f"\n  Notes:\n{_indent(row['notes'])}")
 
 
 def update_memory_link(conn: sqlite3.Connection, link_id: int) -> None:

@@ -79,9 +79,35 @@ def _ronin_stats(conn: sqlite3.Connection) -> dict:
             "SELECT severity, created_at FROM incidents ORDER BY created_at DESC LIMIT 1"
         ).fetchone()
         sev = (row[0] or "?").upper() if row else "none"
-        return {"incidents": inc, "events": ev, "severity": sev}
+
+        # High-severity open incidents
+        high_open = conn.execute(
+            "SELECT COUNT(*) FROM incidents WHERE severity='high' AND status='open'"
+        ).fetchone()[0]
+
+        # Last scan from scan_history (if the table exists)
+        last_scan_ts = None
+        last_scan_level = None
+        try:
+            scan_row = conn.execute(
+                "SELECT timestamp, trust_level FROM scan_history ORDER BY timestamp DESC LIMIT 1"
+            ).fetchone()
+            if scan_row:
+                last_scan_ts    = (scan_row[0] or "")[:10]
+                last_scan_level = scan_row[1]
+        except Exception:
+            pass
+
+        return {
+            "incidents":       inc,
+            "events":          ev,
+            "severity":        sev,
+            "high_open":       high_open,
+            "last_scan_ts":    last_scan_ts,
+            "last_scan_level": last_scan_level,
+        }
     except Exception:
-        return {"incidents": "?", "events": "?", "severity": "err"}
+        return {"incidents": "?", "events": "?", "severity": "err", "high_open": 0}
 
 
 def _alfred_urgency(conn: sqlite3.Connection) -> dict:
@@ -147,7 +173,10 @@ def cmd_hq() -> None:
             rc.row_factory = sqlite3.Row
             rs = _ronin_stats(rc)
             rc.close()
-            print(f"  [RONIN]    {mon_icon} monitor:5002   incidents:{rs['incidents']:<5} latest: {rs['severity']}")
+            high_str  = f"  high:{rs['high_open']}" if rs.get("high_open") else ""
+            scan_str  = f"  scan:{rs['last_scan_ts']}" if rs.get("last_scan_ts") else ""
+            level_str = f" [{rs['last_scan_level']}]" if rs.get("last_scan_level") else ""
+            print(f"  [RONIN]    {mon_icon} monitor:5002   incidents:{rs['incidents']:<5}{high_str}{scan_str}{level_str}")
         except Exception as e:
             print(f"  [RONIN]    {mon_icon} monitor:5002   db error: {e}")
     else:

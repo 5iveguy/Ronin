@@ -23,6 +23,7 @@ Commands (exposed via `alfred ronin <subcommand>`):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -37,6 +38,43 @@ _RONIN_CLI      = Path("/usr/local/bin/ronin")
 _RONIN_LOG      = _RONIN_ROOT / "logs" / "api.log"
 _RONIN_LOG_ALT  = _RONIN_ROOT / "ronin.log"
 _AGENTS_YAML    = Path(__file__).resolve().parents[2] / "data" / "config" / "agents.yaml"
+
+
+def _file_sha256(path: Path) -> str:
+    """SHA256 hex digest of a file, or empty string if unreadable."""
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except Exception:
+        return ""
+
+
+def _posture_verdict(
+    svc_ok: bool,
+    open_high: int,
+    open_medium: int,
+    last_trust_level: str | None,
+) -> tuple[str, str]:
+    """
+    GOTHAM posture ladder:
+      RED      — Ronin service offline or high-severity open incidents
+      ELEVATED — medium-severity open incidents
+      WATCH    — last scan was below TRUSTED level
+      CLEAR    — service up, no open incidents, last scan trusted
+    """
+    if not svc_ok:
+        return "RED", "Ronin monitor offline"
+    if open_high > 0:
+        return "RED", f"{open_high} high-severity incident{'s' if open_high > 1 else ''} open"
+    if open_medium > 0:
+        return "ELEVATED", f"{open_medium} medium-severity incident{'s' if open_medium > 1 else ''} open"
+    level = (last_trust_level or "").upper()
+    if level and level not in ("HIGH", "TRUSTED"):
+        return "WATCH", f"last scan trust level: {level}"
+    return "CLEAR", "operations stable"
 
 
 def _svc_status(name: str) -> str:
@@ -97,52 +135,182 @@ def _resolve_scan_target(raw: str, agents: dict[str, str]) -> tuple[str, str | N
 
 # ── ronin status ─────────────────────────────────────────────────────────────
 
+def _ronin_db_posture(conn: sqlite3.Connection) -> dict:
+    """Pull all posture facts from the Ronin DB in a single pass."""
+    out: dict = {}
+    c = conn.cursor()
+
+    # Incident counts by severity + status
+    try:
+        c.execute("""
+            SELECT severity, status, COUNT(*) as n
+            FROM incidents
+            GROUP BY severity, status
+        """)
+        for row in c.fetchall():
+            sev = (row["severity"] or "unknown").lower()
+            st  = (row["status"]   or "unknown").lower()
+            out[f"inc_{sev}_{st}"] = row["n"]
+        c.execute("SELECT COUNT(*) FROM incidents")
+        out["inc_total"] = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM events")
+        out["ev_total"] = c.fetchone()[0]
+    except Exception:
+        pass
+
+    # Last scan from scan_history
+    try:
+        c.execute("""
+            SELECT timestamp, filepath, action, trust_score, trust_level
+            FROM scan_history
+            ORDER BY timestamp DESC LIMIT 1
+        """)
+        row = c.fetchone()
+        if row:
+            out["last_scan_ts"]         = row["timestamp"]
+            out["last_scan_path"]       = row["filepath"]
+            out["last_scan_action"]     = row["action"]
+            out["last_scan_score"]      = row["trust_score"]
+            out["last_scan_level"]      = row["trust_level"]
+        c.execute("SELECT COUNT(*) FROM scan_history")
+        out["scan_total"] = c.fetchone()[0]
+    except Exception:
+        pass
+
+    # Most recent incident detail
+    try:
+        c.execute("""
+            SELECT id, severity, status, title, created_at
+            FROM incidents
+            ORDER BY created_at DESC LIMIT 1
+        """)
+        row = c.fetchone()
+        if row:
+            out["latest_inc_id"]   = row["id"]
+            out["latest_inc_sev"]  = (row["severity"] or "").upper()
+            out["latest_inc_st"]   = row["status"]
+            out["latest_inc_ts"]   = (row["created_at"] or "")[:19]
+            out["latest_inc_title"]= row["title"]
+    except Exception:
+        pass
+
+    return out
+
+
 def cmd_ronin_status() -> None:
-    """Posture overview: runtime paths, services, DB counts, baseline entries."""
-    print("\n=== Ronin Status ===\n")
+    """Posture dashboard: runtime paths, services, scan history, incidents, verdict."""
+    from .db import db_hash, DB_PATH
+
+    bar = "=" * 56
+    print(f"\n{bar}")
+    print("  RONIN STATUS  //  Personal Integrity & Monitoring")
+    print(f"{bar}\n")
+
+    # ── Runtime paths ────────────────────────────────────────────────────────
     root_ok = _RONIN_ROOT.exists()
     cli_ok  = _RONIN_CLI.exists()
     db_ok   = _RONIN_DB.exists()
     base_ok = _RONIN_BASELINE.exists()
 
-    print(f"  {'✓' if root_ok else '✗'} Root      : {_RONIN_ROOT}")
-    print(f"  {'✓' if cli_ok  else '✗'} CLI       : {_RONIN_CLI}")
-    print(f"  {'✓' if db_ok   else '✗'} DB        : {_RONIN_DB}")
-    print(f"  {'✓' if base_ok else '✗'} Baseline  : {_RONIN_BASELINE}")
+    print("  Runtime paths")
+    print(f"    {'✓' if root_ok else '✗'} Root      : {_RONIN_ROOT}")
+    print(f"    {'✓' if cli_ok  else '✗'} CLI       : {_RONIN_CLI}")
+    print(f"    {'✓' if db_ok   else '✗'} DB        : {_RONIN_DB}")
+    print(f"    {'✓' if base_ok else '✗'} Baseline  : {_RONIN_BASELINE}")
 
+    base_entries  = 0
+    base_hash_str = "—"
     if base_ok:
         try:
             with open(_RONIN_BASELINE) as f:
                 data = json.load(f)
-            print(f"    Baseline entries : {len(data)}")
+            base_entries = len(data)
         except Exception as e:
-            print(f"    Baseline read error: {e}")
+            base_entries = -1
+            print(f"    ! Baseline read error: {e}")
+        bh = _file_sha256(_RONIN_BASELINE)
+        if bh:
+            base_hash_str = f"{bh[:16]}…{bh[-8:]}"
+    print(f"    Baseline entries  : {base_entries if base_entries >= 0 else '?'}")
+    print(f"    Baseline SHA256   : {base_hash_str}")
 
-    print()
+    # ── Alfred DB fingerprint ────────────────────────────────────────────────
+    alfred_digest = db_hash()
+    if alfred_digest:
+        print(f"\n  Alfred DB")
+    print(f"    {'✓' if alfred_digest else '✗'} {DB_PATH}")
+    if alfred_digest:
+        print(f"    SHA256  : {alfred_digest[:16]}…{alfred_digest[-8:]}")
+
+    # ── Services ─────────────────────────────────────────────────────────────
+    print("\n  Services")
+    svc_ok = False
     for svc, label, port in [
         ("ronin.service",     "monitor", "5002"),
         ("ronin-web.service", "web",     "5003"),
     ]:
-        svc_state = _svc_status(svc)
-        icon = "✓" if svc_state == "active" else ("✗" if svc_state == "inactive" else "?")
-        print(f"  {icon} {svc:<26} [{label:7}]  port={port}  {svc_state}")
+        st   = _svc_status(svc)
+        icon = "✓" if st == "active" else ("✗" if st == "inactive" else "?")
+        if svc == "ronin.service":
+            svc_ok = st == "active"
+        print(f"    {icon} {svc:<26} [{label:7}]  port={port}  {st}")
 
+    # ── DB facts ─────────────────────────────────────────────────────────────
+    posture: dict = {}
     if db_ok:
         conn = _db()
         if conn:
             try:
-                c = conn.cursor()
-                c.execute("SELECT COUNT(*) FROM incidents")
-                inc_count = c.fetchone()[0]
-                c.execute("SELECT COUNT(*) FROM events")
-                ev_count = c.fetchone()[0]
-                print(f"\n  DB incidents : {inc_count}")
-                print(f"  DB events    : {ev_count}")
-            except Exception as e:
-                print(f"\n  DB query error: {e}")
+                posture = _ronin_db_posture(conn)
+            except Exception:
+                pass
             finally:
                 conn.close()
-    print()
+
+    open_high   = posture.get("inc_high_open",   0) or 0
+    open_medium = posture.get("inc_medium_open", 0) or 0
+    open_total  = sum(
+        v for k, v in posture.items()
+        if k.startswith("inc_") and "_open" in k
+    )
+    resolved    = sum(
+        v for k, v in posture.items()
+        if k.startswith("inc_") and ("_resolved" in k or "_closed" in k)
+    )
+
+    print("\n  Incidents")
+    print(f"    Total      : {posture.get('inc_total', '?')}")
+    print(f"    Open high  : {open_high}")
+    print(f"    Open med   : {open_medium}")
+    print(f"    Open total : {open_total}")
+    if resolved:
+        print(f"    Resolved   : {resolved}")
+    if posture.get("latest_inc_id"):
+        ts    = posture.get("latest_inc_ts", "")
+        sev   = posture.get("latest_inc_sev", "")
+        title = posture.get("latest_inc_title", "")
+        print(f"    Latest     : {ts}  [{sev}]  {title}")
+
+    print("\n  Scan activity")
+    print(f"    Total scans  : {posture.get('scan_total', '?')}")
+    print(f"    DB events    : {posture.get('ev_total', '?')}")
+    if posture.get("last_scan_ts"):
+        ts     = (posture.get("last_scan_ts") or "")[:19]
+        path   = posture.get("last_scan_path", "")
+        action = posture.get("last_scan_action", "")
+        score  = posture.get("last_scan_score", "")
+        level  = posture.get("last_scan_level", "")
+        print(f"    Last scan    : {ts}")
+        print(f"    File         : {path}")
+        print(f"    Result       : {action}  trust={score}  [{level}]")
+
+    # ── Posture verdict ───────────────────────────────────────────────────────
+    last_level = posture.get("last_scan_level")
+    state, reason = _posture_verdict(svc_ok, open_high, open_medium, last_level)
+
+    print(f"\n  {'—' * 52}")
+    print(f"  POSTURE: {state} — {reason}")
+    print(f"  {'—' * 52}\n")
 
 
 # ── ronin approve ─────────────────────────────────────────────────────────────
@@ -372,6 +540,17 @@ def cmd_ronin_incidents(limit: int = 20) -> None:
         sys.exit(1)
     try:
         c = conn.cursor()
+        # Summary counts
+        c.execute("""
+            SELECT severity, status, COUNT(*) as n
+            FROM incidents GROUP BY severity, status
+        """)
+        breakdown: dict[str, int] = {}
+        for row in c.fetchall():
+            sev = (row["severity"] or "unknown").upper()
+            st  = (row["status"]   or "unknown").lower()
+            breakdown[f"{sev}/{st}"] = row["n"]
+
         c.execute("""
             SELECT id, status, severity, title, category,
                    mode_at_creation, created_at, agent_id
@@ -388,6 +567,16 @@ def cmd_ronin_incidents(limit: int = 20) -> None:
         return
 
     print(f"\n=== Ronin Incidents (latest {len(rows)}) ===\n")
+
+    # Breakdown header
+    if breakdown:
+        parts = [f"{k}:{v}" for k, v in sorted(breakdown.items())]
+        print(f"  Breakdown  : {',  '.join(parts)}")
+        open_total = sum(v for k, v in breakdown.items() if k.endswith("/open"))
+        if open_total:
+            print(f"  Open total : {open_total}")
+        print()
+
     for inc in rows:
         inc_id  = inc.get("id", "")
         status  = inc.get("status", "")
@@ -395,7 +584,7 @@ def cmd_ronin_incidents(limit: int = 20) -> None:
         mode    = (inc.get("mode_at_creation") or "normal").lower()
         title   = inc.get("title", "")
         created = (inc.get("created_at") or "")[:19]
-        marker  = " ⚠" if sev == "HIGH" and mode == "lockdown" else ""
+        marker  = " ⚠" if sev == "HIGH" else ""
         print(f"  {inc_id}  [{status}/{sev}{marker}]  mode={mode}  {created}")
         if title:
             print(f"    {title}")

@@ -129,21 +129,21 @@ def show_project(conn: sqlite3.Connection, project_id: int) -> None:
     if row["pinned"]:
         print(f"  📌 PINNED")
     print(f"  Name        : {row['name']}")
-    print(f"  Area        : {row['area'] or '—'}")
-    if format_tags(row["tags"]):
-        print(f"  Tags        : {format_tags(row['tags'])}")
     print(f"  Status      : {row['status']}")
     if row["scheduled"]:
         print(f"  Scheduled   : {row['scheduled']}")
     print(f"  Priority    : {row['priority'] or 'medium'}")
+    print(f"  Area        : {row['area'] or '—'}")
+    if format_tags(row["tags"]):
+        print(f"  Tags        : {format_tags(row['tags'])}")
     if row["description"]:
         print(f"  Description : {row['description']}")
-    if row["notes"]:
-        print(f"\n  Notes:\n{_indent(row['notes'])}")
     fp = record_hash({"id": row["id"], "name": row["name"], "updated_at": row["updated_at"], "notes": row["notes"]})
     print(f"\n  Created     : {_ts(row['created_at'])}")
     print(f"  Updated     : {_ts(row['updated_at'])}")
     print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
+    if row["notes"]:
+        print(f"\n  Notes:\n{_indent(row['notes'])}")
 
 
 def update_project(conn: sqlite3.Connection, project_id: int) -> None:

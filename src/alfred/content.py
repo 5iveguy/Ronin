@@ -111,24 +111,24 @@ def show_content_task(conn: sqlite3.Connection, task_id: int) -> None:
         return
     print(f"=== Content Task [{row['id']}] ===")
     print(f"  Title     : {row['title']}")
-    print(f"  Type      : {row['type'] or '—'}")
-    print(f"  Area      : {row['area'] or '—'}")
-    print(f"  Priority  : {row['priority'] or 'medium'}")
     print(f"  Status    : {row['status']}")
     if row["scheduled"]:
         print(f"  Scheduled : {row['scheduled']}")
     if row["due_date"]:
         print(f"  Deadline  : {row['due_date']}")
-    if row["published_date"]:
-        print(f"  Published : {row['published_date']}")
+    print(f"  Type      : {row['type'] or '—'}")
+    print(f"  Priority  : {row['priority'] or 'medium'}")
+    print(f"  Area      : {row['area'] or '—'}")
     if row["project_title"]:
         print(f"  Project   : {row['project_title']}")
-    if row["notes"]:
-        print(f"\n  Notes:\n{_indent(row['notes'])}")
-    fp = record_hash({"id": row["id"], "title": row["title"], "created_at": row["created_at"], "notes": row["notes"]})
+    if row["published_date"]:
+        print(f"  Published : {row['published_date']}")
+    fp = record_hash({"id": row["id"], "title": row["title"], "status": row["status"], "created_at": row["created_at"], "notes": row["notes"]})
     print(f"\n  Created     : {_ts(row['created_at'])}")
     print(f"  Updated     : {_ts(row['updated_at'])}")
     print(f"  Fingerprint : {fp[:24]}…{fp[-8:]}")
+    if row["notes"]:
+        print(f"\n  Notes:\n{_indent(row['notes'])}")
 
 
 def content_today(conn: sqlite3.Connection) -> None:
