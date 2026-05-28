@@ -114,7 +114,7 @@ alfred-v1/
 │   │   ├── service.py              # Business logic — create/update/publish
 │   │   ├── client.py               # Raw Notion API calls
 │   │   ├── resolver.py             # Resolve identifier → page ID
-│   │   ├── schema.py               # Notion field map (26 active fields)
+│   │   ├── schema.py               # Notion field map (33 registered fields)
 │   │   ├── platforms.py            # Platform profiles (YouTube, TikTok, IG Reel…)
 │   │   ├── preset_service.py       # Hermes preset creation
 │   │   └── output.py               # Terminal formatting

@@ -161,9 +161,9 @@ def content_publish(
     properties = build_properties(updates)
     if dry_run:
         from .output import print_record
-        print(f"\n  [dry-run] Would write: Status → Published")
-        for f in still_needed:
-            print(f"  [dry-run] Would NOT write: {f}  (not yet wired — see service.py)")
+        print(f"\n  [dry-run] Would write:")
+        for field, value in updates.items():
+            print(f"    {field:<16}: {value}")
         print(f"\n  Target record:")
         print_record(page)
         return {"_page": page, "_dry_run_properties": properties}
