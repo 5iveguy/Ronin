@@ -36,10 +36,6 @@ from .learning import (
     learning_today, update_learning_item,
     start_learning_item, done_learning_item, delete_learning_item,
 )
-from .ronin import (
-    add_ronin_upgrade, list_ronin_upgrades, show_ronin_upgrade,
-    update_ronin_upgrade, done_ronin_upgrade, delete_ronin_upgrade,
-)
 from .memory import (
     add_memory_link, list_memory_links, show_memory_link,
     update_memory_link, delete_memory_link,
@@ -50,7 +46,9 @@ from .prompts import (
 )
 from .agents import list_agents, show_agent
 from .ronin_runtime import (
-    cmd_ronin_health, cmd_ronin_services, cmd_ronin_scan,
+    cmd_ronin_status, cmd_ronin_scan,
+    cmd_ronin_approve, cmd_ronin_lockdown, cmd_ronin_safe_mode,
+    cmd_ronin_resume, cmd_ronin_rebuild_baseline,
     cmd_ronin_timeline, cmd_ronin_incidents, cmd_ronin_incident_show,
     cmd_ronin_logs,
 )
@@ -213,18 +211,6 @@ def build_parser() -> argparse.ArgumentParser:
     ldone = sub.add_parser("learning-done",   help="Mark a learning item as done");   ldone.add_argument("item_id", type=int)
     ldel  = sub.add_parser("learning-delete", help="Delete a learning item (soft)");  ldel.add_argument("item_id", type=int)
 
-    # ── ronin ─────────────────────────────────────────────────────────────────
-    sub.add_parser("ronin-add", help="Log a RONIN upgrade idea (ideation tracker — use task-add for actionable work)")
-
-    rl = sub.add_parser("ronin-list", help="List RONIN upgrades")
-    rl.add_argument("--area"); rl.add_argument("--tag")
-    rl.add_argument("--priority"); rl.add_argument("--status")
-
-    rs  = sub.add_parser("ronin-show",   help="Show full RONIN upgrade detail"); rs.add_argument("upgrade_id", type=int)
-    ru  = sub.add_parser("ronin-update", help="Update a RONIN upgrade");         ru.add_argument("upgrade_id", type=int)
-    rdn = sub.add_parser("ronin-done",   help="Mark a RONIN upgrade as done");   rdn.add_argument("upgrade_id", type=int)
-    rdel= sub.add_parser("ronin-delete", help="Delete a RONIN upgrade (soft)");  rdel.add_argument("upgrade_id", type=int)
-
     # ── memory ────────────────────────────────────────────────────────────────
     sub.add_parser("memory-link", help="Save a Notion, Obsidian, or web reference")
 
@@ -315,27 +301,36 @@ def build_parser() -> argparse.ArgumentParser:
     ags = sub.add_parser("agent-show", help="Show detail for a configured agent")
     ags.add_argument("name", help="Agent name (e.g. ronin, maya, alfred)")
 
-    # ── Ronin runtime (read-only; separate from ronin upgrade-tracker) ────────
-    sub.add_parser("ronin-health",   help="[Ronin] Health: services, CLI, baseline, DB")
-    sub.add_parser("ronin-services", help="[Ronin] Show service status (monitor/web)")
+    # ── Ronin — cybersecurity runtime ─────────────────────────────────────────
+    ronin_p   = sub.add_parser("ronin", help="Ronin security runtime (scan, approve, lockdown, incidents, …)")
+    ronin_sub = ronin_p.add_subparsers(dest="ronin_subcommand", metavar="subcommand")
 
-    rsc = sub.add_parser("ronin-scan", help="[Ronin] Scan a path or configured agent (e.g. alfred, maya)")
+    rsc = ronin_sub.add_parser("scan", help="Scan a path or agent for integrity violations")
     rsc.add_argument("target", nargs="?", default=None,
                      help="Path, directory, or agent name (e.g. alfred, maya, ronin)")
     rsc.add_argument("--all-agents", dest="all_agents", action="store_true",
                      help="Scan all configured agent roots (from agents.yaml)")
 
-    rtl = sub.add_parser("ronin-timeline", help="[Ronin] Show agent event timeline")
+    rap = ronin_sub.add_parser("approve", help="Approve a path in the Ronin baseline")
+    rap.add_argument("target", help="Path or agent name to approve")
+
+    ronin_sub.add_parser("status",           help="Posture overview: services, CLI, DB, baseline")
+    ronin_sub.add_parser("lockdown",         help="Engage Ronin lockdown mode")
+    ronin_sub.add_parser("safe-mode",        help="Engage Ronin safe mode")
+    ronin_sub.add_parser("resume",           help="Resume normal operations (exit safe-mode/lockdown)")
+    ronin_sub.add_parser("rebuild-baseline", help="Rebuild the Ronin integrity baseline")
+
+    rtl = ronin_sub.add_parser("timeline", help="Show agent event timeline")
     rtl.add_argument("agent_id", type=int, nargs="?", default=1, help="Agent ID (default: 1)")
     rtl.add_argument("--limit", type=int, default=20)
 
-    rin = sub.add_parser("ronin-incidents",     help="[Ronin] List recent incidents")
+    rin = ronin_sub.add_parser("incidents", help="List recent incidents")
     rin.add_argument("--limit", type=int, default=20)
 
-    ris = sub.add_parser("ronin-incident-show", help="[Ronin] Show incident detail")
+    ris = ronin_sub.add_parser("incident", help="Show incident detail")
     ris.add_argument("incident_id", help="Incident ID (e.g. inc_1774933889289)")
 
-    rlo = sub.add_parser("ronin-logs", help="[Ronin] Show recent service logs")
+    rlo = ronin_sub.add_parser("logs", help="Show recent service logs")
     rlo.add_argument("--lines", type=int, default=50)
 
     # ── Maya operations ───────────────────────────────────────────────────────
@@ -506,17 +501,13 @@ def _missing_id_hint(command: str) -> str:
         "learning-start":  "alfred learning-start 6",
         "learning-done":   "alfred learning-done 6",
         "learning-delete": "alfred learning-delete 6",
-        "ronin-show":      "alfred ronin-show 7",
-        "ronin-update":    "alfred ronin-update 7",
-        "ronin-done":      "alfred ronin-done 7",
-        "ronin-delete":    "alfred ronin-delete 7",
         "memory-show":     "alfred memory-show 8",
         "memory-update":   "alfred memory-update 8",
         "memory-delete":   "alfred memory-delete 8",
         "prompt-show":     "alfred prompt-show 9",
         "prompt-update":   "alfred prompt-update 9",
         "prompt-delete":   "alfred prompt-delete 9",
-        "agent-show":      "alfred agent-show ronin",
+        "agent-show":      "alfred agent-show maya",
     }
     example = examples.get(command, f"alfred {command} <id>")
     return f"  This command requires an ID. Example: {example}"
@@ -576,18 +567,33 @@ def main() -> None:
     if args.command == "perf":
         cmd_perf(args); return
 
-    # ── Ronin runtime ─────────────────────────────────────────────────────────
-    _RONIN_RT = {
-        "ronin-health":        lambda a: cmd_ronin_health(),
-        "ronin-services":      lambda a: cmd_ronin_services(),
-        "ronin-scan":          lambda a: cmd_ronin_scan(a.target, a.all_agents),
-        "ronin-timeline":      lambda a: cmd_ronin_timeline(a.agent_id, a.limit),
-        "ronin-incidents":     lambda a: cmd_ronin_incidents(a.limit),
-        "ronin-incident-show": lambda a: cmd_ronin_incident_show(a.incident_id),
-        "ronin-logs":          lambda a: cmd_ronin_logs(a.lines),
-    }
-    if args.command in _RONIN_RT:
-        _RONIN_RT[args.command](args); return
+    # ── Ronin — cybersecurity runtime ─────────────────────────────────────────
+    if args.command == "ronin":
+        sub = getattr(args, "ronin_subcommand", None)
+        if not sub:
+            parser.parse_args(["ronin", "--help"])
+            return
+        _RONIN_DISPATCH = {
+            "scan":             lambda a: cmd_ronin_scan(a.target, a.all_agents),
+            "approve":          lambda a: cmd_ronin_approve(a.target),
+            "status":           lambda a: cmd_ronin_status(),
+            "lockdown":         lambda a: cmd_ronin_lockdown(),
+            "safe-mode":        lambda a: cmd_ronin_safe_mode(),
+            "resume":           lambda a: cmd_ronin_resume(),
+            "rebuild-baseline": lambda a: cmd_ronin_rebuild_baseline(),
+            "timeline":         lambda a: cmd_ronin_timeline(a.agent_id, a.limit),
+            "incidents":        lambda a: cmd_ronin_incidents(a.limit),
+            "incident":         lambda a: cmd_ronin_incident_show(a.incident_id),
+            "logs":             lambda a: cmd_ronin_logs(a.lines),
+        }
+        handler = _RONIN_DISPATCH.get(sub)
+        if handler:
+            handler(args)
+        else:
+            print(f"  Unknown ronin subcommand: '{sub}'")
+            print("  Run: alfred ronin --help  to see all subcommands.")
+            sys.exit(1)
+        return
 
     # ── Maya operations ───────────────────────────────────────────────────────
     _MAYA_OPS = {
@@ -734,13 +740,6 @@ def main() -> None:
         elif args.command == "learning-start":  start_learning_item(conn, args.item_id)
         elif args.command == "learning-done":   done_learning_item(conn, args.item_id)
         elif args.command == "learning-delete": delete_learning_item(conn, args.item_id)
-
-        elif args.command == "ronin-add":    add_ronin_upgrade(conn)
-        elif args.command == "ronin-list":   list_ronin_upgrades(conn, area=getattr(args,"area",None), status=getattr(args,"status",None), priority=getattr(args,"priority",None), tag=getattr(args,"tag",None))
-        elif args.command == "ronin-show":   show_ronin_upgrade(conn, args.upgrade_id)
-        elif args.command == "ronin-update": update_ronin_upgrade(conn, args.upgrade_id)
-        elif args.command == "ronin-done":   done_ronin_upgrade(conn, args.upgrade_id)
-        elif args.command == "ronin-delete": delete_ronin_upgrade(conn, args.upgrade_id)
 
         elif args.command == "memory-link":   add_memory_link(conn)
         elif args.command == "memory-list":   list_memory_links(conn, source=getattr(args,"source",None), area=getattr(args,"area",None), tag=getattr(args,"tag",None))

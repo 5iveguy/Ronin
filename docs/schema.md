@@ -16,7 +16,7 @@
 | `content_tasks` | `content.py` | SQLite content artifact pipeline (local tracking) |
 | `learning_paths` | `learning.py` | Learning path containers |
 | `learning_items` | `learning.py` | Individual learning topics and resources |
-| `ronin_upgrades` | `ronin.py` | Upgrade ideation and planning (tracker only) |
+| `ronin_upgrades` | — (legacy table, retained for existing data) | Security upgrade ideation records; no active CLI surface |
 | `memory_links` | `memory.py` | Reference links (Notion, Obsidian, web) |
 | `prompt_runs` | `prompts.py` | Prompt run log |
 | `content_projects` | — | Legacy table, retained for existing data. No active CLI. Use `projects` for new initiatives. |
@@ -134,7 +134,7 @@ completed_at TEXT
 
 ## `ronin_upgrades`
 
-Upgrade ideation and planning tracker. When an upgrade becomes actionable, create a task with `area=ronin`.
+Legacy table — retained for existing data. No active CLI surface. Actionable security work goes in tasks with `area=ronin`.
 
 ```sql
 id          INTEGER PRIMARY KEY AUTOINCREMENT

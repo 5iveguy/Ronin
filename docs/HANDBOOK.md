@@ -54,7 +54,7 @@ Alfred uses a four-layer model. Each layer has a distinct role:
 - Content records are publishing artifacts (idea → scripted → filmed → published) — they are **not** a second project system
 - Content items link to projects through tags and metadata rather than a separate project hierarchy
 - Tags are the differentiation layer: client identity, platform, type, tier — use tags, not additional areas or sub-systems
-- Actionable Ronin security upgrades should live in normal tasks under `area=ronin` — use the Ronin upgrade tracker for ideation and planning, not daily execution
+- Actionable security upgrades should live in normal tasks under `area=ronin`
 
 **Core command model:**
 
@@ -85,14 +85,13 @@ alfred-v1/
 │   ├── tasks.py                    # task-* commands (SQLite)
 │   ├── content.py                  # content-* commands (SQLite); content-project-* deleted
 │   ├── learning.py                 # learning-path-* + learning-* commands (SQLite)
-│   ├── ronin.py                    # ronin-add/list/show/update/done/delete (upgrade tracker)
 │   ├── memory.py                   # memory-link/list/show/update/delete (SQLite)
 │   ├── prompts.py                  # prompt-log/list/show/update/delete (SQLite)
 │   ├── agents.py                   # agent-list/show — reads agents.yaml, no DB
 │   │
 │   ├── maya_ops.py                 # maya-* commands — reads/writes Maya's JSON directly
 │   ├── elena_ops.py                # elena-health/logs — read-only, no DB writes
-│   ├── ronin_runtime.py            # ronin-health/scan/timeline/incidents — read-only runtime
+│   ├── ronin_runtime.py            # alfred ronin scan/approve/status/lockdown/… — cybersecurity runtime
 │   ├── perf.py                     # perf — times key commands, shows DB hash
 │   │
 │   ├── briefings/                  # Daily briefing pipeline (optional: feedparser, anthropic)
@@ -184,14 +183,13 @@ alfred-v1/
 | `tasks.py` | Tasks (linked to projects) | SQLite `tasks` |
 | `content.py` | Content pipeline items (`content-*` commands); `content-project-*` deleted — use `project-*` for initiatives | SQLite `content_tasks` |
 | `learning.py` | Learning paths + items | SQLite `learning_paths`, `learning_items` |
-| `ronin.py` | Upgrade ideas + plans | SQLite `ronin_upgrades` |
 | `memory.py` | Reference links (Notion, Obsidian, web) | SQLite `memory_links` |
 | `prompts.py` | Prompt run log | SQLite `prompt_runs` |
 | `agents.py` | Agent registry viewer | `data/config/agents.yaml` |
 | `hq.py` | Command center dashboard | Read-only: all agents + Alfred DB |
 | `maya_ops.py` | Lead engine control | Maya's `data/leads.json`, `config/business.json` |
 | `elena_ops.py` | SMS booking agent visibility | `elena_agent1.0/elena_leads.json` (read-only) |
-| `ronin_runtime.py` | Security scanner runtime | Ronin DB + systemd + CLI |
+| `ronin_runtime.py` | Ronin cybersecurity runtime | Ronin DB + systemd + CLI |
 | `briefings/` | Daily intelligence briefing pipeline | `data/briefings/daily/` |
 | `notion/` | Content pipeline via Notion API | Notion database |
 | `youtube/` | Video upload + metadata | YouTube Data API |
@@ -504,19 +502,6 @@ alfred learning-done   <id>
 alfred learning-delete <id>
 ```
 
-### Ronin (Upgrade Tracker — separate from the security scanner)
-
-The upgrade tracker is for **ideation and planning only**. When an upgrade becomes actionable, create a task with `area=ronin` and track it in `task-board`.
-
-```bash
-alfred ronin-add    # log upgrade idea / plan
-alfred ronin-list [--area X] [--tag X] [--priority X] [--status X]
-alfred ronin-show   <id>
-alfred ronin-update <id>
-alfred ronin-done   <id>
-alfred ronin-delete <id>
-```
-
 ### Memory Links
 
 ```bash
@@ -544,16 +529,22 @@ alfred agent-list              # list agents from agents.yaml
 alfred agent-show <name>       # e.g. alfred agent-show maya
 ```
 
-### Ronin Runtime (read-only)
+### Ronin — Cybersecurity Runtime
+
+Ronin = Personal Integrity & Operational Monitoring System. The Operator decides. Ronin enforces.
 
 ```bash
-alfred ronin-health                           # root, CLI, DB, baseline, service status
-alfred ronin-services                         # monitor (5002) + web (5003) status
-alfred ronin-scan [target] [--all-agents]     # scan path or agent name
-alfred ronin-timeline [agent_id] [--limit 20]
-alfred ronin-incidents [--limit 20]
-alfred ronin-incident-show <incident_id>
-alfred ronin-logs [--lines 50]
+alfred ronin scan [target] [--all-agents]  # scan path or agent (e.g. alfred, maya, /some/path)
+alfred ronin approve <target>              # approve a path in the Ronin baseline
+alfred ronin status                        # posture: services, CLI, DB, baseline, mode
+alfred ronin lockdown                      # engage lockdown mode
+alfred ronin safe-mode                     # engage safe mode
+alfred ronin resume                        # resume normal operations
+alfred ronin rebuild-baseline              # rebuild the integrity baseline
+alfred ronin timeline [agent_id] [--limit 20]
+alfred ronin incidents [--limit 20]
+alfred ronin incident <incident_id>
+alfred ronin logs [--lines 50]
 ```
 
 ### Maya Operations
@@ -852,30 +843,33 @@ WAITING_FOR_PHOTOS → COLLECTING_ADDRESS → OWNER_CONFIRM → BOOKED / REENGAG
 
 ---
 
-## Ronin — Security Runtime
+## Ronin — Cybersecurity Runtime
 
-Ronin has two separate surfaces in Alfred:
+Ronin = **Personal Integrity & Operational Monitoring System**.  
+Protects workflow continuity, source integrity, operator awareness, and trusted execution environments.  
+**The Operator decides. Ronin enforces. Ronin interprets. Ronin does not guess intent — it verifies trust mathematically.**
 
-1. **Upgrade tracker** (SQLite) — `alfred ronin-add/list/show/…` — track upgrade ideas and plans
-2. **Runtime wrapper** (read-only) — `alfred ronin-health/scan/…` — inspect the live security system
-
-The upgrade tracker uses RONIN-specific areas: `detection`, `scoring`, `automation`, `hardening`, `reporting`, `networking`, `general`.
-
-### Runtime commands
+`alfred ronin` is the canonical interface. All subcommands route through `/usr/local/bin/ronin` or read the Ronin DB directly.
 
 ```bash
-alfred ronin-health                       # root, CLI, DB, baseline, service status
-alfred ronin-services                     # monitor (port 5002) + web (port 5003)
+alfred ronin scan alfred                   # scan alfred root (agent alias)
+alfred ronin scan maya                     # scan maya root
+alfred ronin scan /some/path              # scan arbitrary path
+alfred ronin scan --all-agents            # scan all agents from agents.yaml
 
-alfred ronin-scan alfred                  # scan alfred root via agent name
-alfred ronin-scan maya                    # scan maya root
-alfred ronin-scan /some/path              # scan arbitrary path
-alfred ronin-scan --all-agents            # scan all agents from agents.yaml
+alfred ronin approve <target>             # approve a path in the baseline
 
-alfred ronin-timeline [agent_id] [--limit 20]
-alfred ronin-incidents [--limit 20]
-alfred ronin-incident-show <incident_id>
-alfred ronin-logs [--lines 50]
+alfred ronin status                        # posture: services, CLI, DB, baseline
+alfred ronin lockdown                      # engage lockdown mode
+alfred ronin safe-mode                     # engage safe mode
+alfred ronin resume                        # resume normal operations
+
+alfred ronin rebuild-baseline             # rebuild the integrity baseline
+
+alfred ronin timeline [agent_id] [--limit 20]
+alfred ronin incidents [--limit 20]
+alfred ronin incident <incident_id>
+alfred ronin logs [--lines 50]
 ```
 
 Ronin services:
@@ -883,6 +877,8 @@ Ronin services:
 - `ronin-web.service` — web dashboard (port 5003)
 - CLI at `/usr/local/bin/ronin`
 - DB at `/home/admin/ronin/db/ronin_history.db`
+
+Actionable security upgrades go in tasks under `area=ronin`.
 
 ---
 
@@ -1124,10 +1120,10 @@ alfred task-board --tag client:drake    # board filtered to a client
 
 ```bash
 alfred hq                               # GOTHAM STATE + Ronin incident count
-alfred ronin-health                     # detailed health: CLI, DB, baseline, services
-alfred ronin-incidents                  # any new incidents
-alfred ronin-scan alfred                # scan this repo
-alfred ronin-scan --all-agents          # scan entire agent fleet
+alfred ronin status                     # posture: CLI, DB, baseline, services
+alfred ronin incidents                  # any new incidents
+alfred ronin scan alfred                # scan this repo
+alfred ronin scan --all-agents          # scan entire agent fleet
 ```
 
 ### Lead session (Maya)

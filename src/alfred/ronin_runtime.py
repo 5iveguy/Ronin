@@ -1,7 +1,25 @@
 """
-ronin_runtime.py — Alfred wrapper for Ronin runtime operations.
-Read-only. Uses subprocess for scan, direct SQLite for timeline/incidents.
-Never imports Ronin Python modules at import time.
+ronin_runtime.py — Alfred wrapper for the Ronin cybersecurity runtime.
+
+Ronin = Personal Integrity & Operational Monitoring System.
+Protects workflow continuity, source integrity, operator awareness,
+and trusted execution environments.
+
+The Operator decides. Ronin enforces. Ronin interprets.
+Ronin does not guess intent — it verifies trust mathematically.
+
+Commands (exposed via `alfred ronin <subcommand>`):
+  scan              — scan a path or agent for integrity violations
+  approve           — approve a path in the Ronin baseline
+  status            — posture overview: services, CLI, DB, baseline, mode
+  lockdown          — engage Ronin lockdown mode
+  safe-mode         — engage Ronin safe mode
+  resume            — resume normal operations (exit safe-mode/lockdown)
+  rebuild-baseline  — rebuild the integrity baseline
+  timeline          — agent event history from the Ronin DB
+  incidents         — recent incident list from the Ronin DB
+  incident          — detail view for a single incident
+  logs              — recent service logs (journalctl fallback to file)
 """
 from __future__ import annotations
 
@@ -77,10 +95,11 @@ def _resolve_scan_target(raw: str, agents: dict[str, str]) -> tuple[str, str | N
     return os.path.expanduser(raw), None
 
 
-# ── ronin-health ──────────────────────────────────────────────────────────────
+# ── ronin status ─────────────────────────────────────────────────────────────
 
-def cmd_ronin_health() -> None:
-    print("\n=== Ronin Health ===\n")
+def cmd_ronin_status() -> None:
+    """Posture overview: runtime paths, services, DB counts, baseline entries."""
+    print("\n=== Ronin Status ===\n")
     root_ok = _RONIN_ROOT.exists()
     cli_ok  = _RONIN_CLI.exists()
     db_ok   = _RONIN_DB.exists()
@@ -100,10 +119,13 @@ def cmd_ronin_health() -> None:
             print(f"    Baseline read error: {e}")
 
     print()
-    for svc, label in [("ronin.service", "monitor"), ("ronin-web.service", "web")]:
-        status = _svc_status(svc)
-        icon = "✓" if status == "active" else ("✗" if status == "inactive" else "?")
-        print(f"  {icon} {svc:<26} [{label}]: {status}")
+    for svc, label, port in [
+        ("ronin.service",     "monitor", "5002"),
+        ("ronin-web.service", "web",     "5003"),
+    ]:
+        svc_state = _svc_status(svc)
+        icon = "✓" if svc_state == "active" else ("✗" if svc_state == "inactive" else "?")
+        print(f"  {icon} {svc:<26} [{label:7}]  port={port}  {svc_state}")
 
     if db_ok:
         conn = _db()
@@ -123,21 +145,69 @@ def cmd_ronin_health() -> None:
     print()
 
 
-# ── ronin-services ────────────────────────────────────────────────────────────
+# ── ronin approve ─────────────────────────────────────────────────────────────
 
-def cmd_ronin_services() -> None:
-    print("\n=== Ronin Services ===\n")
-    for svc, label, port in [
-        ("ronin.service",     "monitor", "5002"),
-        ("ronin-web.service", "web",     "5003"),
-    ]:
-        status = _svc_status(svc)
-        icon = "✓" if status == "active" else ("✗" if status == "inactive" else "?")
-        print(f"  {icon} {svc:<26} [{label:7}]  port={port}  {status}")
-    print()
+def cmd_ronin_approve(target: str) -> None:
+    """Approve a path in the Ronin baseline."""
+    if not _RONIN_CLI.exists():
+        print(f"Error: Ronin CLI not found at {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+    agents = _load_agent_paths()
+    resolved, alias = _resolve_scan_target(target, agents)
+    if alias:
+        print(f"\n  [ronin approve] {alias} → {resolved}\n")
+    else:
+        print(f"\n  [ronin approve] target: {resolved}\n")
+    try:
+        result = subprocess.run([str(_RONIN_CLI), "approve", resolved], timeout=60)
+        sys.exit(result.returncode)
+    except FileNotFoundError:
+        print(f"Error: Ronin CLI not executable: {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+    except subprocess.TimeoutExpired:
+        print("Error: approve timed out after 60s.", file=sys.stderr)
+        sys.exit(1)
 
 
-# ── ronin-scan ────────────────────────────────────────────────────────────────
+# ── ronin lockdown / safe-mode / resume ──────────────────────────────────────
+
+def _run_ronin_control(subcommand: str, label: str, timeout: int = 30) -> None:
+    """Invoke a Ronin control command (lockdown, safe-mode, resume)."""
+    if not _RONIN_CLI.exists():
+        print(f"Error: Ronin CLI not found at {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+    print(f"\n  [ronin {label}]\n")
+    try:
+        result = subprocess.run([str(_RONIN_CLI), subcommand], timeout=timeout)
+        sys.exit(result.returncode)
+    except FileNotFoundError:
+        print(f"Error: Ronin CLI not executable: {_RONIN_CLI}", file=sys.stderr)
+        sys.exit(1)
+    except subprocess.TimeoutExpired:
+        print(f"Error: {label} timed out after {timeout}s.", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_ronin_lockdown() -> None:
+    _run_ronin_control("lockdown", "lockdown")
+
+
+def cmd_ronin_safe_mode() -> None:
+    _run_ronin_control("safe-mode", "safe-mode")
+
+
+def cmd_ronin_resume() -> None:
+    _run_ronin_control("resume", "resume")
+
+
+# ── ronin rebuild-baseline ───────────────────────────────────────────────────
+
+def cmd_ronin_rebuild_baseline() -> None:
+    """Rebuild the Ronin integrity baseline."""
+    _run_ronin_control("rebuild-baseline", "rebuild-baseline", timeout=120)
+
+
+# ── ronin scan ────────────────────────────────────────────────────────────────
 
 def _scan_all_agents(agents: dict[str, str]) -> None:
     if not agents:
@@ -236,9 +306,9 @@ def cmd_ronin_scan(target: str | None = None, all_agents: bool = False) -> None:
         sys.exit(1)
 
     if alias:
-        print(f"\n  [ronin-scan] {alias} → {resolved}\n")
+        print(f"\n  [ronin scan] {alias} → {resolved}\n")
     else:
-        print(f"\n  [ronin-scan] target: {resolved}\n")
+        print(f"\n  [ronin scan] target: {resolved}\n")
 
     try:
         result = subprocess.run([str(_RONIN_CLI), "scan", resolved], timeout=120)
@@ -251,7 +321,7 @@ def cmd_ronin_scan(target: str | None = None, all_agents: bool = False) -> None:
         sys.exit(1)
 
 
-# ── ronin-timeline ────────────────────────────────────────────────────────────
+# ── ronin timeline ────────────────────────────────────────────────────────────
 
 def cmd_ronin_timeline(agent_id: int, limit: int = 20) -> None:
     conn = _db()
@@ -293,7 +363,7 @@ def cmd_ronin_timeline(agent_id: int, limit: int = 20) -> None:
     print()
 
 
-# ── ronin-incidents ───────────────────────────────────────────────────────────
+# ── ronin incidents ───────────────────────────────────────────────────────────
 
 def cmd_ronin_incidents(limit: int = 20) -> None:
     conn = _db()
@@ -332,7 +402,7 @@ def cmd_ronin_incidents(limit: int = 20) -> None:
     print()
 
 
-# ── ronin-incident-show ───────────────────────────────────────────────────────
+# ── ronin incident ───────────────────────────────────────────────────────
 
 def cmd_ronin_incident_show(incident_id: str) -> None:
     conn = _db()
@@ -392,7 +462,7 @@ def cmd_ronin_incident_show(incident_id: str) -> None:
     print()
 
 
-# ── ronin-logs ────────────────────────────────────────────────────────────────
+# ── ronin logs ────────────────────────────────────────────────────────────────
 
 def cmd_ronin_logs(lines: int = 50) -> None:
     fetched = False

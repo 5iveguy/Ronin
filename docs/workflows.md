@@ -135,12 +135,14 @@ alfred maya-rotate                  # re-sort: uncalled first
 
 ## Security Posture Check (Ronin)
 
+Ronin = Personal Integrity & Operational Monitoring System. The Operator decides. Ronin enforces.
+
 ```bash
 alfred hq                           # GOTHAM STATE + incident count at a glance
-alfred ronin-health                 # CLI, DB, baseline, service status
-alfred ronin-incidents              # any new incidents since last check
-alfred ronin-scan alfred            # scan this repo
-alfred ronin-scan --all-agents      # scan entire agent fleet
+alfred ronin status                 # CLI, DB, baseline, service status
+alfred ronin incidents              # any new incidents since last check
+alfred ronin scan alfred            # scan this repo
+alfred ronin scan --all-agents      # scan entire agent fleet
 ```
 
 GOTHAM STATE ladder: `RED` (critical or Ronin offline) → `ELEVATED` (overdue or ≥3 high) → `WATCH` (high tasks open) → `CLEAR`
@@ -154,7 +156,7 @@ alfred hq                           # DB SHA256 shown in footer
 alfred perf                         # benchmark commands + DB SHA256
 ```
 
-Compare the hash against your last known good baseline. If it changes unexpectedly, use `alfred ronin-scan alfred` to inspect.
+Compare the hash against your last known good baseline. If it changes unexpectedly, use `alfred ronin scan alfred` to inspect.
 
 Record fingerprints (`alfred task-show <id>`) provide per-record tamper detection via SHA256 of key fields.
 
@@ -192,6 +194,6 @@ These rules keep Alfred operationally coherent:
 2. **Projects are containers, not execution surfaces.** Use them for stage/progress visibility, not actionable tracking.
 3. **Content records are publishing artifacts**, not a second project system.
 4. **Tags differentiate, status executes.** Don't use tags to simulate status.
-5. **Ronin upgrade tracker is for ideation.** When an upgrade becomes actionable, create a task with `area=ronin`.
+5. **Security work belongs in tasks.** Use `task-add` with `area=ronin` for all actionable security items.
 6. **Notion pipeline is separate from SQLite.** No sync exists. Pick the right surface for the task.
 7. **`alfred hq` first.** Run it before the work session to establish situational awareness.
