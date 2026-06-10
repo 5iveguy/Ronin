@@ -235,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     # ── Notion aliases (notion-* avoids collision with SQLite content-*) ─────
     _nc = sub.add_parser("notion-create", help="[Notion] Start a new content idea")
     _nc.add_argument("title", nargs="?", default=None)
-    _nc.add_argument("--idea-name", dest="idea_name")
+    _nc.add_argument("--idea-name", dest="idea_name", help="[DEPRECATED] Use --title instead")
     _nc.add_argument("--series"); _nc.add_argument("--priority")
     _nc.add_argument("--platform"); _nc.add_argument("--slug")
     _nc.add_argument("--dry-run", dest="dry_run", action="store_true")
@@ -244,7 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     _nu = sub.add_parser("notion-update", help="[Notion] Update a content record")
     _nu.add_argument("identifier")
-    _nu.add_argument("--title"); _nu.add_argument("--idea-name", dest="idea_name")
+    _nu.add_argument("--title"); _nu.add_argument("--idea-name", dest="idea_name", help="[DEPRECATED] Use --title instead")
     _nu.add_argument("--series"); _nu.add_argument("--priority"); _nu.add_argument("--slug")
     _nu.add_argument("--dry-run", dest="dry_run", action="store_true")
     _nu.add_argument("--verbose", action="store_true")
@@ -277,8 +277,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     _ncfp = sub.add_parser("notion-create-from-preset", help="[Notion] Create a content idea using a Hermes preset")
     _ncfp.add_argument("--preset",      required=True,  help="Preset name (basketball, movies, tv, podcasts, short-form)")
-    _ncfp.add_argument("--title",       default=None,   help="Page title (overrides idea-name as title)")
-    _ncfp.add_argument("--idea-name",   dest="idea_name", default=None, help="Content idea description")
+    _ncfp.add_argument("--title",       default=None,   help="Page title (canonical idea field)")
+    _ncfp.add_argument("--idea-name",   dest="idea_name", default=None, help="[DEPRECATED] Use --title instead")
     _ncfp.add_argument("--series",      default=None,   help="Series / Format override")
     _ncfp.add_argument("--priority",    default=None,   help="Priority override (Low / Medium / High)")
     _ncfp.add_argument("--platform",    dest="platforms", action="append", default=[], metavar="PLATFORM",

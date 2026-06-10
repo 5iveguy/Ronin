@@ -40,7 +40,7 @@ def content_create_main() -> None:
     )
     p.add_argument("title", nargs="?", default=None, metavar="TITLE",
                    help="Content title (prompted if omitted)")
-    p.add_argument("--idea-name", dest="idea_name", help="Idea name (default: same as title)")
+    p.add_argument("--idea-name", dest="idea_name", help="[DEPRECATED] Use --title instead")
     p.add_argument("--series",    metavar="SERIES",   help="Series / Format")
     p.add_argument("--priority",  metavar="PRIORITY", help="Priority: High, Medium, or Low")
     p.add_argument("--platform",  metavar="PLATFORM", help=f"Apply platform defaults. Choices: {PLATFORMS_DISPLAY}")
@@ -65,7 +65,7 @@ def content_update_main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("identifier", metavar="IDENTIFIER")
-    p.add_argument("--title"); p.add_argument("--idea-name", dest="idea_name")
+    p.add_argument("--title"); p.add_argument("--idea-name", dest="idea_name", help="[DEPRECATED] Use --title instead")
     p.add_argument("--series", metavar="SERIES"); p.add_argument("--priority", metavar="PRIORITY")
     p.add_argument("--slug",   metavar="SLUG")
     _add_dry_run(p); _add_verbose(p); _add_open(p)

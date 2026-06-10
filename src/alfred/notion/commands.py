@@ -11,7 +11,7 @@ from typing import Any
 from .client import NotionClient
 from .service import (
     content_create, content_update, content_list, content_publish,
-    content_platform_add, get_data_source_id, slugify, run_doctor,
+    content_platform_add, publish_due, get_data_source_id, slugify, run_doctor,
 )
 from .output import (
     print_record, print_record_list, print_dry_run_fields, page_url, open_url,
@@ -25,22 +25,28 @@ def _client(args: Any) -> NotionClient:
 
 
 def cmd_content_create(args: Any) -> None:
-    client = _client(args)
-    title  = getattr(args, "title", None)
+    client    = _client(args)
+    title     = getattr(args, "title",     None)
+    idea_name = getattr(args, "idea_name", None)
+    if idea_name:
+        if not title:
+            print("Warning: --idea-name is deprecated; use --title instead.", file=sys.stderr)
+            title = idea_name
+        else:
+            print("Warning: --idea-name is deprecated and is ignored when --title is set.", file=sys.stderr)
+
     if not title:
         title = input("Title: ").strip()
     if not title:
         print("Error: Title is required.", file=sys.stderr); sys.exit(1)
 
-    series_format = getattr(args, "series",    None)
-    priority      = getattr(args, "priority",  None)
-    platform      = getattr(args, "platform",  None)
-    slug_override = getattr(args, "slug",      None)
-    idea_name     = getattr(args, "idea_name", None)
+    series_format = getattr(args, "series",   None)
+    priority      = getattr(args, "priority", None)
+    platform      = getattr(args, "platform", None)
+    slug_override = getattr(args, "slug",     None)
     resolved_slug = slug_override or slugify(title)
 
     print(f"\n  Title     : {title}")
-    print(f"  Idea name : {idea_name or title}")
     if platform:
         p = get_platform(platform)
         print(f"  Platform  : {p['label'] if p else platform}")
@@ -58,14 +64,14 @@ def cmd_content_create(args: Any) -> None:
         eff_series   = eff_series   or "Hot Take"
         eff_priority = eff_priority or "Medium"
         props = build_properties({
-            "title": title, "idea_name": idea_name or title,
+            "title": title,
             "series_format": eff_series, "priority": eff_priority, "slug": resolved_slug,
         })
         print_dry_run_fields(action=f"Create page in data source {get_data_source_id()}", payload=props)
         return
 
     result = content_create(
-        client=client, title=title, idea_name=idea_name,
+        client=client, title=title,
         series_format=series_format, priority=priority,
         slug=slug_override, platform=platform, dry_run=False,
     )
@@ -80,14 +86,23 @@ def cmd_content_update(args: Any) -> None:
     client     = _client(args)
     identifier = args.identifier
     updates: dict[str, Any] = {}
-    if getattr(args, "title",     None): updates["title"]         = args.title
-    if getattr(args, "idea_name", None): updates["idea_name"]     = args.idea_name
-    if getattr(args, "series",    None): updates["series_format"] = args.series
-    if getattr(args, "priority",  None): updates["priority"]      = args.priority
-    if getattr(args, "slug",      None): updates["slug"]          = args.slug
+
+    title     = getattr(args, "title",     None)
+    idea_name = getattr(args, "idea_name", None)
+    if idea_name:
+        if not title:
+            print("Warning: --idea-name is deprecated; use --title instead.", file=sys.stderr)
+            title = idea_name
+        else:
+            print("Warning: --idea-name is deprecated and is ignored when --title is set.", file=sys.stderr)
+
+    if title:                             updates["title"]         = title
+    if getattr(args, "series",    None):  updates["series_format"] = args.series
+    if getattr(args, "priority",  None):  updates["priority"]      = args.priority
+    if getattr(args, "slug",      None):  updates["slug"]          = args.slug
 
     if not updates:
-        print("Error: Nothing to update. Pass --title, --idea-name, --series, --priority, or --slug.", file=sys.stderr)
+        print("Error: Nothing to update. Pass --title, --series, --priority, or --slug.", file=sys.stderr)
         sys.exit(1)
 
     print(f"\n  Resolving : {identifier}")
@@ -157,10 +172,17 @@ def cmd_content_platform_add(args: Any) -> None:
 
 def cmd_content_create_from_preset(args: Any) -> None:
     from .preset_service import create_from_preset
+    title     = getattr(args, "title",     None)
+    idea_name = getattr(args, "idea_name", None)
+    if idea_name:
+        if not title:
+            print("Warning: --idea-name is deprecated; use --title instead.", file=sys.stderr)
+            title = idea_name
+        else:
+            print("Warning: --idea-name is deprecated and is ignored when --title is set.", file=sys.stderr)
     create_from_preset(
         preset=args.preset,
-        title=getattr(args, "title", None),
-        idea_name=getattr(args, "idea_name", None),
+        title=title,
         series=getattr(args, "series", None),
         priority=getattr(args, "priority", None),
         platforms=getattr(args, "platforms", []),
@@ -189,3 +211,42 @@ def cmd_content_doctor(args: Any) -> None:
         client = _NullClient()  # type: ignore[assignment]
 
     run_doctor(client)  # type: ignore[arg-type]
+
+
+def cmd_publish_due(args: Any) -> None:
+    """
+    Publish all Notion rows that are Ready to Publish and whose
+    Scheduled Publish Date is today or in the past.
+    """
+    client   = _client(args)
+    dry_run  = getattr(args, "dry_run", False)
+    verbose  = getattr(args, "verbose", False)
+
+    print("\n=== notion-publish-due ===\n")
+    if dry_run:
+        print("  [dry-run] No writes will be made.\n")
+
+    result = publish_due(client=client, dry_run=dry_run, verbose=verbose)
+
+    pub   = result["published"]
+    nosched = result["skipped_no_schedule"]
+    fut   = result["skipped_future"]
+
+    print(f"\n  Published         : {len(pub)}")
+    for t in pub:
+        print(f"    • {t}")
+
+    if nosched:
+        print(f"  Skipped (no date) : {len(nosched)}")
+        if verbose:
+            for t in nosched:
+                print(f"    - {t}")
+
+    if fut:
+        print(f"  Skipped (future)  : {len(fut)}")
+        if verbose:
+            for t in fut:
+                print(f"    - {t}")
+
+    if not pub and not nosched and not fut:
+        print("  No rows in 'Ready to Publish' found.")

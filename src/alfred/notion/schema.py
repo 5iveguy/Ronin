@@ -11,28 +11,29 @@ CURRENT SCHEMA (content_pipeline database)
 -------------------------------------------
 Core:
   Title              → title          (built-in)
-  Idea Name          → rich_text
-  Series / Format    → rich_text
-  Priority           → rich_text
+  Idea Name          → REMOVED (no longer written by Alfred; --idea-name is a deprecated CLI alias for --title)
+  Series / Format    → select
+  Priority           → select
   Slug / Handle      → rich_text
   Status             → status         (Notion native Status type)
-  Client             → select
-  Content Type       → multi_select
-  Pillar / Theme     → multi_select
+  Client             → rich_text
+  Content Type       → rich_text      (comma-separated, e.g. "Short-Form, TikTok")
+  Pillar / Theme     → rich_text      (comma-separated)
   Notes / Angle      → rich_text
-  Deadline           → date
-  Source Link        → url
+  Deadline           → rich_text      (ISO date string, e.g. "2026-06-08")
+  Source Link        → rich_text
 
 Contextual:
-  Team(s)            → multi_select
-  Player(s)          → multi_select
-  Platform(s)        → multi_select
-  Short Form Angle   → multi_select
+  Team(s)            → rich_text      (comma-separated)
+  Player(s)          → rich_text      (comma-separated)
+  Platform(s)        → rich_text      (comma-separated)
+  Short Form Angle   → rich_text
   Shorts/Reels Hooks → rich_text
 
 Publishing:
-  Publish URL           → url
-  Publish Date          → date
+  Scheduled Publish Date → date        (planned release gate — Notion date type)
+  Publish URL           → rich_text
+  Publish Date          → rich_text   (actual live date — ISO date string)
   Main Prompt – Research → rich_text
   Main Prompt – Script  → rich_text
 
@@ -65,7 +66,6 @@ from typing import Any
 PROP = {
     # Core
     "title":            "Title",
-    "idea_name":        "Idea Name",
     "series_format":    "Series / Format",
     "priority":         "Priority",
     "slug":             "Slug / Handle",
@@ -83,6 +83,7 @@ PROP = {
     "short_form_angle": "Short Form Angle",
     "hooks":            "Shorts / Reels Hooks",
     # Publishing
+    "scheduled_publish_date": "Scheduled Publish Date",
     "publish_url":      "Publish URL",
     "publish_date":     "Publish Date",
     "script_prompt":    "Main Prompt – Script",
@@ -105,24 +106,24 @@ PROP = {
 
 PROP_TYPE: dict[str, str] = {
     "title":            "title",
-    "idea_name":        "rich_text",
-    "series_format":    "rich_text",
-    "priority":         "rich_text",
+    "series_format":    "select",
+    "priority":         "select",
     "slug":             "rich_text",
     "status":           "status",
-    "client":           "select",
-    "content_type":     "multi_select",
-    "pillar_theme":     "multi_select",
+    "client":           "rich_text",
+    "content_type":     "rich_text",
+    "pillar_theme":     "rich_text",
     "notes":            "rich_text",
-    "deadline":         "date",
-    "source_link":      "url",
-    "teams":            "multi_select",
-    "players":          "multi_select",
-    "platforms":        "multi_select",
-    "short_form_angle": "multi_select",
+    "deadline":         "rich_text",
+    "source_link":      "rich_text",
+    "teams":            "rich_text",
+    "players":          "rich_text",
+    "platforms":        "rich_text",
+    "short_form_angle": "rich_text",
     "hooks":            "rich_text",
-    "publish_url":      "url",
-    "publish_date":     "date",
+    "scheduled_publish_date": "date",
+    "publish_url":      "rich_text",
+    "publish_date":     "rich_text",
     "script_prompt":    "rich_text",
     "research_prompt":  "rich_text",
     "movie_franchise":  "rich_text",
@@ -139,10 +140,14 @@ PROP_TYPE: dict[str, str] = {
     "shorts_variants":  "rich_text",
 }
 
-# Target state flow: Idea → Ready for Revision → Scripted → In Production → Published
+# Target state flow: Idea → Ready for Revision → Scripted → In Production → Ready to Publish → Published
+# Hermes automation stops at Ready to Publish. Published is set only by explicit publish commands.
 WORKFLOW_STATUSES = (
-    "Idea", "Ready for Revision", "Scripted", "In Production", "Published",
+    "Idea", "Ready for Revision", "Scripted", "In Production", "Ready to Publish", "Published",
 )
+
+# The status a row must be in before alfred notion-publish or notion-publish-due will act on it.
+PUBLISH_GATE_STATUS = "Ready to Publish"
 
 
 def _rich_text(value: str) -> dict:

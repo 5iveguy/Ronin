@@ -17,14 +17,39 @@ from typing import Any
 
 from .client import NotionClient
 from .resolver import resolve_record, slug_exists
-from .schema import build_properties, read_all, read_property, WORKFLOW_STATUSES
+from .schema import build_properties, read_all, read_property, WORKFLOW_STATUSES, PUBLISH_GATE_STATUS
 from .platforms import get_platform, PLATFORMS_DISPLAY
+
+
+def get_database_id() -> str:
+    """
+    Return the Notion database ID used for schema inspection and queries.
+    Prefers NOTION_DATABASE_ID; falls back to NOTION_DATA_SOURCE_ID.
+    Used by: notion-doctor, notion-list, resolve_record, slug_exists.
+    """
+    db_id = (
+        os.environ.get("NOTION_DATABASE_ID") or
+        os.environ.get("NOTION_DATA_SOURCE_ID")
+    )
+    if not db_id:
+        print(
+            "Error: NOTION_DATABASE_ID is not set.\n"
+            "  export NOTION_DATABASE_ID=<your-database-id>",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return db_id
 
 
 def get_data_source_id() -> str:
     """
-    Return the Notion data source ID from the environment.
+    Return the Notion data source ID used as the parent for POST /pages.
     Prefers NOTION_DATA_SOURCE_ID; falls back to NOTION_DATABASE_ID.
+    Used by: create_content_page, content_create.
+
+    If your database ID and data_source_id differ, set both env vars:
+      NOTION_DATABASE_ID    → for GET /databases/{id} and /query
+      NOTION_DATA_SOURCE_ID → for POST /pages parent
     """
     ds_id = (
         os.environ.get("NOTION_DATA_SOURCE_ID") or
@@ -33,7 +58,7 @@ def get_data_source_id() -> str:
     if not ds_id:
         print(
             "Error: NOTION_DATA_SOURCE_ID is not set.\n"
-            "  export NOTION_DATA_SOURCE_ID=36a82535-0fa8-8091-81f4-000b63b902c7",
+            "  export NOTION_DATA_SOURCE_ID=<your-data-source-id>",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -52,13 +77,13 @@ def content_create(
     *,
     client: NotionClient,
     title: str,
-    idea_name: str | None,
     series_format: str | None,
     priority: str | None,
     slug: str | None,
     platform: str | None,
     dry_run: bool = False,
 ) -> dict[str, Any] | None:
+    db_id = get_database_id()
     ds_id = get_data_source_id()
 
     if platform is not None:
@@ -73,10 +98,9 @@ def content_create(
 
     if series_format is None: series_format = "Hot Take"
     if priority is None:      priority = "Medium"
-    if idea_name is None:     idea_name = title
     if slug is None:          slug = slugify(title)
 
-    if slug_exists(slug, ds_id, client):
+    if slug_exists(slug, db_id, client):
         print(
             f"Warning: a record with slug '{slug}' already exists.\n"
             f"  Pass --slug <custom-slug> to use a different slug, or\n"
@@ -90,7 +114,6 @@ def content_create(
 
     fields: dict[str, Any] = {
         "title":         title,
-        "idea_name":     idea_name,
         "series_format": series_format,
         "priority":      priority,
         "slug":          slug,
@@ -108,8 +131,8 @@ def content_update(
     updates: dict[str, Any],
     dry_run: bool = False,
 ) -> dict[str, Any] | None:
-    ds_id = get_data_source_id()
-    page  = resolve_record(identifier, ds_id, client)
+    db_id = get_database_id()
+    page  = resolve_record(identifier, db_id, client)
     properties = build_properties(updates)
     if dry_run:
         return {"_page": page, "_dry_run_properties": properties}
@@ -123,21 +146,20 @@ def content_list(
     search: str | None = None,
     limit: int = 50,
 ) -> list[dict[str, Any]]:
-    ds_id          = get_data_source_id()
+    db_id          = get_database_id()
     filter_payload: dict | None = None
 
     if preset == "high-priority":
-        filter_payload = {"property": "Priority", "rich_text": {"equals": "High"}}
+        filter_payload = {"property": "Priority", "select": {"equals": "High"}}
     elif preset == "ready-to-script":
         filter_payload = {"property": "Status", "status": {"equals": "Ready for Revision"}}
     elif preset == "published-this-week":
-        from datetime import date, timedelta
-        week_ago       = (date.today() - timedelta(days=7)).isoformat()
-        filter_payload = {"property": "Publish Date", "date": {"on_or_after": week_ago}}
+        # Publish Date is rich_text — filter by Published status instead
+        filter_payload = {"property": "Status", "status": {"equals": "Published"}}
     elif search:
         filter_payload = {"property": "Title", "title": {"contains": search}}
 
-    pages = client.query_data_source(ds_id, filter_payload=filter_payload, page_size=min(limit, 100))
+    pages = client.query_data_source(db_id, filter_payload=filter_payload, page_size=min(limit, 100))
     return pages[:limit]
 
 
@@ -150,12 +172,22 @@ def content_publish(
     publish_date: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any] | None:
-    ds_id = get_data_source_id()
-    page  = resolve_record(identifier, ds_id, client)
+    db_id = get_database_id()
+    page  = resolve_record(identifier, db_id, client)
+
+    current_status = read_property(page, "status")
+    if current_status != PUBLISH_GATE_STATUS:
+        print(
+            f"Error: Cannot publish — current status is '{current_status}'.\n"
+            f"  Only rows in '{PUBLISH_GATE_STATUS}' may be published.\n"
+            f"  Move the row to '{PUBLISH_GATE_STATUS}' in Notion first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     updates: dict[str, Any] = {"status": "Published"}
     if publish_url:   updates["publish_url"]  = publish_url
-    if platform:      updates["platforms"]    = [platform]
+    if platform:      updates["platforms"]    = platform   # rich_text expects a string
     if publish_date:  updates["publish_date"] = publish_date
 
     properties = build_properties(updates)
@@ -170,6 +202,69 @@ def content_publish(
     return client.update_page(page["id"], properties)
 
 
+def publish_due(
+    *,
+    client: NotionClient,
+    dry_run: bool = False,
+    verbose: bool = False,
+) -> dict[str, Any]:
+    """
+    Auto-publish all rows that satisfy all three conditions:
+      1. Status == PUBLISH_GATE_STATUS ("Ready to Publish")
+      2. Scheduled Publish Date is set
+      3. Scheduled Publish Date <= today (ISO string comparison is safe for YYYY-MM-DD)
+
+    Skips rows already Published, rows with no schedule, and rows with a future date.
+    Sets Status → Published and Publish Date → today on each eligible row.
+    """
+    from datetime import date as _date
+
+    db_id = get_database_id()
+    today = _date.today().isoformat()
+
+    pages = client.query_data_source(
+        db_id,
+        filter_payload={"property": "Status", "status": {"equals": PUBLISH_GATE_STATUS}},
+    )
+
+    published:           list[str] = []
+    skipped_no_schedule: list[str] = []
+    skipped_future:      list[str] = []
+
+    for page in pages:
+        title     = read_property(page, "title") or page["id"]
+        sched_raw = read_property(page, "scheduled_publish_date")
+
+        if not sched_raw:
+            skipped_no_schedule.append(title)
+            if verbose:
+                print(f"  skip (no Scheduled Publish Date) : {title}")
+            continue
+
+        if sched_raw > today:
+            skipped_future.append(title)
+            if verbose:
+                print(f"  skip (future {sched_raw})           : {title}")
+            continue
+
+        updates    = {"status": "Published", "publish_date": today}
+        properties = build_properties(updates)
+
+        if dry_run:
+            print(f"  [dry-run] would publish : {title}  (scheduled {sched_raw})")
+        else:
+            client.update_page(page["id"], properties)
+            print(f"  ✓ Published : {title}  (scheduled {sched_raw})")
+
+        published.append(title)
+
+    return {
+        "published":           published,
+        "skipped_no_schedule": skipped_no_schedule,
+        "skipped_future":      skipped_future,
+    }
+
+
 def content_platform_add(
     *,
     client: NotionClient,
@@ -182,8 +277,8 @@ def content_platform_add(
     V2: Add executions_db_id param + write block — no other changes needed.
     """
     from .output import page_url
-    ds_id   = get_data_source_id()
-    page    = resolve_record(identifier, ds_id, client)
+    db_id   = get_database_id()
+    page    = resolve_record(identifier, db_id, client)
     profile = get_platform(platform)
 
     if profile is None:
@@ -266,8 +361,9 @@ def run_doctor(client: NotionClient) -> bool:
         return False
 
     print("\n  Checking Notion connectivity...")
+    db_id = get_database_id()
     try:
-        meta = client.check_data_source(ds_id)
+        meta = client.check_data_source(db_id)
         ds_title = "".join(b.get("plain_text", "") for b in meta.get("title", [])) or "(untitled)"
         print(f"  ✓ Data source reachable: '{ds_title}'")
     except Exception as exc:
@@ -277,29 +373,29 @@ def run_doctor(client: NotionClient) -> bool:
     print("\n  Required properties (Alfred cannot write to Notion without these):")
     props = meta.get("properties", {})
     REQUIRED = {
-        "Title":          "title",
-        "Idea Name":      "rich_text",
-        "Series / Format":"rich_text",
-        "Priority":       "rich_text",
-        "Slug / Handle":  "rich_text",
+        "Title":           "title",
+        "Series / Format": "select",
+        "Priority":        "select",
+        "Slug / Handle":   "rich_text",
     }
     OPTIONAL_CORE = {
         "Status":               "status",       # Notion native Status type
-        "Client":               "select",
-        "Content Type":         "multi_select",
-        "Pillar / Theme":       "multi_select",
+        "Client":               "rich_text",
+        "Content Type":         "rich_text",
+        "Pillar / Theme":       "rich_text",
         "Notes / Angle":        "rich_text",
-        "Deadline":             "date",
-        "Source Link":          "url",
-        "Team(s)":              "multi_select",
-        "Player(s)":            "multi_select",
-        "Platform(s)":          "multi_select",
-        "Short Form Angle":     "multi_select",
+        "Deadline":             "rich_text",
+        "Source Link":          "rich_text",
+        "Team(s)":              "rich_text",
+        "Player(s)":            "rich_text",
+        "Platform(s)":          "rich_text",
+        "Short Form Angle":     "rich_text",
         "Shorts / Reels Hooks": "rich_text",
     }
     OPTIONAL_PUBLISHING = {
-        "Publish URL":          "url",
-        "Publish Date":         "date",
+        "Scheduled Publish Date": "date",
+        "Publish URL":            "rich_text",
+        "Publish Date":           "rich_text",
         "Main Prompt – Script":   "rich_text",
         "Main Prompt – Research": "rich_text",
     }
@@ -343,6 +439,11 @@ def run_doctor(client: NotionClient) -> bool:
         else:
             print(f"  - {name:<30}: not present")
 
+    print(
+        "\n  Note: Series / Format and Priority use Notion select options.\n"
+        "  Values passed from the CLI must match option names in Notion exactly.\n"
+        "  Confirm your intended options exist in Notion before relying on production writes."
+    )
     print()
     if ok:
         print("  ✓ All required checks passed. Alfred is ready.")

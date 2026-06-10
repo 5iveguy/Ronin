@@ -114,7 +114,6 @@ def create_from_preset(
     *,
     preset: str,
     title: str | None,
-    idea_name: str | None,
     series: str | None,
     priority: str | None,
     platforms: list[str],
@@ -132,9 +131,8 @@ def create_from_preset(
 
     cfg = resolve_preset(preset)
 
-    # 1. Title / idea name
-    final_title     = title or idea_name or "Untitled Idea"
-    final_idea_name = idea_name or final_title
+    # 1. Title
+    final_title = title or "Untitled Idea"
 
     # 2. Slug
     final_slug = slug or _auto_slug(final_title)
@@ -145,16 +143,18 @@ def create_from_preset(
     # 4. Priority
     final_priority = priority or cfg.get("default_priority", "Medium")
 
-    # 5. Content type: preset defaults + CLI platforms, deduplicated, order preserved
-    content_type: list[str] = list(cfg.get("default_content_type") or [])
-    seen: set[str] = set(content_type)
+    # 5. Content type: preset defaults + CLI platforms, deduplicated, joined to string
+    _ct_list: list[str] = list(cfg.get("default_content_type") or [])
+    _ct_seen: set[str] = set(_ct_list)
     for p in platforms:
-        if p not in seen:
-            content_type.append(p)
-            seen.add(p)
+        if p not in _ct_seen:
+            _ct_list.append(p)
+            _ct_seen.add(p)
+    content_type: str | None = ", ".join(_ct_list) if _ct_list else None
 
-    # 6. Pillar / Theme
-    pillar_theme: list[str] = list(cfg.get("default_pillar_theme") or [])
+    # 6. Pillar / Theme: joined to string
+    _pt_list: list[str] = list(cfg.get("default_pillar_theme") or [])
+    pillar_theme: str | None = ", ".join(_pt_list) if _pt_list else None
 
     # 7. Deadline
     deadline_days: int = int(cfg.get("deadline_days", 3))
@@ -184,10 +184,9 @@ def create_from_preset(
         "status":        final_status,
         "client":        client_name,
         "series_format": final_series,
-        "content_type":  content_type or None,
+        "content_type":  content_type,
         "priority":      final_priority,
-        "idea_name":     final_idea_name,
-        "pillar_theme":  pillar_theme or None,
+        "pillar_theme":  pillar_theme,
         "notes":         notes,
         "deadline":      deadline,
         "source_link":   source_link,
@@ -195,11 +194,11 @@ def create_from_preset(
 
     # 11. Optional contextual fields driven by the preset's optional_fields list
     if "Team(s)" in optional_fields and teams:
-        payload["teams"] = teams
+        payload["teams"] = ", ".join(teams)
     if "Player(s)" in optional_fields and players:
-        payload["players"] = players
+        payload["players"] = ", ".join(players)
     if "Platform(s)" in optional_fields and platforms:
-        payload["platforms"] = platforms
+        payload["platforms"] = ", ".join(platforms)
 
     # 12. Production pipeline fields — only written if the preset config provides values
     # AND the corresponding Notion columns exist (confirmed via alfred notion-doctor).

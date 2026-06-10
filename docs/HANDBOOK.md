@@ -609,7 +609,7 @@ alfred notion-publish <identifier> [--url X] [--platform X] [--date X]
 alfred notion-platform-add <identifier> --platform <platform>    # [v1 — plan only, no Notion write]
 alfred notion-doctor [--verbose]
 alfred notion-platforms
-alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--priority X]
+alfred notion-create-from-preset --preset <name> [--title X] [--priority X]
 ```
 
 ### YouTube, Websites, Publish
@@ -954,6 +954,18 @@ Manages the content pipeline through the Notion API.
 
 Notion schema has **33 registered fields** in `notion/schema.py`. Core fields are live on create; production pipeline fields (Script, Animaker Scenes, Edit Plan, Shorts Variants) require the matching columns to be added in Notion first — run `alfred notion-doctor` to verify.
 
+**Notes**
+
+- **Title** is the canonical idea field. Every Notion content row requires a Title.
+- **Series / Format** and **Priority** are Notion `select` properties. Values passed from
+  the CLI (e.g. `"Hot Take"`, `"Review"`, `"Short Form"`, `"High"`, `"Medium"`, `"Low"`)
+  must match the option names in your Notion database exactly. Run `alfred notion-doctor`
+  to confirm field types and production readiness.
+- **`--idea-name`** is accepted as a deprecated alias for `--title`. If `--title` is absent
+  and `--idea-name` is provided, Alfred maps it to Title and prints a warning. If both are
+  provided, `--title` wins and `--idea-name` is ignored. Prefer `--title`; `--idea-name`
+  will be removed in a future release.
+
 ### Content pipeline workflow
 
 ```
@@ -979,7 +991,7 @@ alfred notion-publish <identifier> [--url X] [--platform X] [--date X]
 alfred notion-platform-add <identifier> --platform <platform>    # [v1 — plan only, no Notion write]
 alfred notion-doctor [--verbose]
 alfred notion-platforms
-alfred notion-create-from-preset --preset <name> [--title X] [--idea-name X] [--priority X]
+alfred notion-create-from-preset --preset <name> [--title X] [--priority X]
 ```
 
 **Filter flags for `notion-list`:**

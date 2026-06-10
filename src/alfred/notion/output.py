@@ -17,7 +17,6 @@ def print_record(page: dict, label: str = "Content Record") -> None:
     print(f"\n=== {label} [{page['id']}] ===")
     print(f"  Title    : {_v(data.get('title'))}")
     print(f"  Status   : {_v(data.get('status'))}")
-    print(f"  Idea     : {_v(data.get('idea_name'))}")
     print(f"  Type     : {_v(data.get('content_type'))}")
     print(f"  Series   : {_v(data.get('series_format'))}")
     print(f"  Priority : {_v(data.get('priority'))}")
